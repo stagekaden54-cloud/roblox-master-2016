@@ -1,0 +1,97 @@
+name: BLOCK16 Windows Toolchain Diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: block16-windows-toolchain-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: Inspect hosted Windows toolchain
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Inspect Visual Studio and C++ toolsets
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "block16-windows-toolchain-report.txt"
+          "BLOCK16 hosted Windows toolchain diagnostic" | Out-File $report
+          "Runner image: windows-2022" | Out-File $report -Append
+          "" | Out-File $report -Append
+
+          "=== Visual Studio installations ===" | Out-File $report -Append
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            & $vswhere -all -products * -format table | Out-File $report -Append
+          } else {
+            "vswhere.exe not found" | Out-File $report -Append
+          }
+
+          "" | Out-File $report -Append
+          "=== MSBuild ===" | Out-File $report -Append
+          $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+          if ($msbuild) {
+            $msbuild.Source | Out-File $report -Append
+            & $msbuild.Source -version -nologo 2>&1 | Out-File $report -Append
+          } else {
+            "MSBuild not found on PATH" | Out-File $report -Append
+          }
+
+          "" | Out-File $report -Append
+          "=== Installed MSVC toolset directories ===" | Out-File $report -Append
+          $toolsetRoots = @(
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\BuildTools\VC\Tools\MSVC",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC",
+            "${env:ProgramFiles}\Microsoft Visual Studio\2022"
+          )
+          foreach ($root in $toolsetRoots) {
+            if (Test-Path $root) {
+              "Found: $root" | Out-File $report -Append
+              Get-ChildItem $root -Directory -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty Name |
+                Out-File $report -Append
+            }
+          }
+
+          "" | Out-File $report -Append
+          "=== Legacy v110 toolset search ===" | Out-File $report -Append
+          $legacyRoots = @(
+            "${env:ProgramFiles(x86)}\MSBuild\Microsoft.Cpp\v4.0\V110",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 11.0\VC",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 11.0\Common7\IDE"
+          )
+          $foundLegacy = $false
+          foreach ($root in $legacyRoots) {
+            if (Test-Path $root) {
+              "Found: $root" | Out-File $report -Append
+              $foundLegacy = $true
+            }
+          }
+          if (-not $foundLegacy) {
+            "No standard VS2012/v110 directories found." | Out-File $report -Append
+          }
+
+          "" | Out-File $report -Append
+          "=== Diagnostic scope ===" | Out-File $report -Append
+          "This job only inspects installed toolchain metadata. It does not compile the project, execute repository scripts, download legacy dependencies, or access secrets." | Out-File $report -Append
+
+          Get-Content $report
+          "REPORT_PATH=$report" | Out-File $env:GITHUB_OUTPUT -Append
+
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: block16-windows-toolchain-diagnostic
+          path: ${{ runner.temp }}/block16-windows-toolchain-report.txt
+          if-no-files-found: error
+          retention-days: 7
