@@ -19,10 +19,9 @@ function Expand-BuildPath {
     param([string]$Value)
     $value = $Value.Trim().Trim('"')
     if ([string]::IsNullOrWhiteSpace($value)) { return $null }
-    if ($value -match '\$\(CONTRIB_PATH\)') {
+    if ($value.Contains('$(CONTRIB_PATH)')) {
         if ([string]::IsNullOrWhiteSpace($env:CONTRIB_PATH)) { return $null }
-        $value = $value -replace '\$\(CONTRIB_PATH\)', [regex]::Escape($env:CONTRIB_PATH)
-        $value = $value -replace [regex]::Escape($env:CONTRIB_PATH), [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $env:CONTRIB_PATH }
+        $value = $value.Replace('$(CONTRIB_PATH)', $env:CONTRIB_PATH)
     }
     if ($value -match '\$\(') { return $null }
     if ([System.IO.Path]::IsPathRooted($value)) { return [System.IO.Path]::GetFullPath($value) }
