@@ -34,7 +34,8 @@ function Get-ConfigNodes {
     $manager = New-Object System.Xml.XmlNamespaceManager($Xml.NameTable)
     $manager.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
     $all = @($Xml.SelectNodes("//m:ItemDefinitionGroup", $manager))
-    return @($all | Where-Object { $_.GetAttribute("Condition") -match [regex]::Escape("'$(Configuration)|$(Platform)'=='$Configuration|Win32'") })
+    $expected = "'$(Configuration)|$(Platform)'=='" + $Configuration + "|Win32'"
+    return @($all | Where-Object { $_.GetAttribute("Condition") -eq $expected })
 }
 
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
@@ -95,7 +96,7 @@ foreach ($toolset in $toolsets) {
         $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
         if (Test-Path -LiteralPath $vswhere) {
             $installPath = & $vswhere -latest -products '*' -property installationPath
-            $legacyTargets = Join-Path $installPath "MSBuild/Microsoft/VC/v110"
+            $legacyTargets = Join-Path $installPath "MSBuild/Microsoft.Cpp/v4.0/V110"
             if ($installPath -and (Test-Path -LiteralPath $legacyTargets)) {
                 Add-Result "PASS" "Compiler toolset" "Legacy v110 targets found under $installPath"
             } else {
@@ -190,7 +191,7 @@ foreach ($configuration in @("Debug", "Release")) {
 }
 
 # External source files compiled directly by this project are easy to overlook.
-foreach ($node in @($project.SelectNodes("//m:ClCompile[starts-with(@Include, '$(CONTRIB_PATH)')]", $ns))) {
+foreach ($node in @($project.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").StartsWith("$(CONTRIB_PATH)", [System.StringComparison]::OrdinalIgnoreCase) })) {
     $include = $node.GetAttribute("Include")
     $path = Expand-BuildPath $include
     if ($null -eq $path) {
