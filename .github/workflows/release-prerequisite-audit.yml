@@ -1,4 +1,4 @@
-name: BLOCK16 Release Prerequisite Audit
+name: BLOCK16 Release Dependency Verification
 
 on:
   workflow_dispatch:
@@ -6,6 +6,8 @@ on:
     paths:
       - "WindowsClient/WindowsClient.vcxproj"
       - "scripts/Check-WindowsClientPrerequisites.ps1"
+      - "CoreScriptConverter2/rsc.config.template"
+      - "BUILDING_CONTRIBS.md"
       - ".github/workflows/release-prerequisite-audit.yml"
 
 permissions:
@@ -13,12 +15,12 @@ permissions:
 
 jobs:
   audit:
-    name: Inspect Release prerequisites (read-only)
+    name: Verify Release dependency inputs (read-only)
     runs-on: windows-2022
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Run static prerequisite audit
+      - name: Run static dependency verification
         shell: pwsh
         run: |
           ./scripts/Check-WindowsClientPrerequisites.ps1 -ReportPath "$env:RUNNER_TEMP/release-prerequisites-report.md"
@@ -26,7 +28,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: block16-release-prerequisite-audit
+          name: block16-release-dependency-verification
           path: ${{ runner.temp }}/release-prerequisites-report.md
           if-no-files-found: warn
           retention-days: 14
