@@ -33,9 +33,11 @@ $contrib=$env:CONTRIB_PATH
 if([string]::IsNullOrWhiteSpace($contrib)){Add-Result "NOT CONFIGURED" "CONTRIB_PATH" "Set CONTRIB_PATH to the third-party dependency root; external path checks skipped"}
 elseif(-not(Test-Path -LiteralPath $contrib -PathType Container)){Add-Result "MISSING" "CONTRIB_PATH" "Configured dependency root does not exist: $contrib"}
 else{Add-Result "PASS" "CONTRIB_PATH" "Dependency root exists"}
+# Select configuration groups first, then compare their Condition attributes in PowerShell.
+# This avoids building a dynamic XPath predicate from MSBuild's $(...) expressions.
+$allConfigurationGroups=@($project.SelectNodes("//m:ItemDefinitionGroup",$ns))
 foreach($configuration in @("Debug|Win32","Release|Win32")){
- $condition="'"+'$'+"(Configuration)|"+'$'+"(Platform)'=='$configuration'"
- $groups=@($project.SelectNodes("//m:ItemDefinitionGroup[@Condition=$condition]",$ns))
+ $groups=@($allConfigurationGroups|Where-Object{$_.GetAttribute("Condition") -match [regex]::Escape($configuration)})
  if($groups.Count -eq 0){Add-Result "MISSING" "Project configuration" "$configuration ItemDefinitionGroup not found";continue}
  foreach($propertyName in @("AdditionalIncludeDirectories","AdditionalLibraryDirectories")){
   $nodes=@($groups|ForEach-Object{$_.SelectNodes(".//m:$propertyName",$ns)}|ForEach-Object{$_})
@@ -66,7 +68,7 @@ $reportDirectory=Split-Path -Parent $reportFullPath
 if($reportDirectory -and -not(Test-Path -LiteralPath $reportDirectory)){New-Item -ItemType Directory -Path $reportDirectory -Force|Out-Null}
 $lines=New-Object System.Collections.Generic.List[string]
 $lines.Add("# BLOCK16 Release Prerequisite Audit");$lines.Add("")
-$lines.Add("Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss K')");$lines.Add("")
+$lines.Add("Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss K)");$lines.Add("")
 $lines.Add("Repository: $repoRoot");$lines.Add("")
 $lines.Add("Missing checks: **$missingCount**");$lines.Add("")
 $lines.Add("| Status | Area | Detail |");$lines.Add("|---|---|---|")
