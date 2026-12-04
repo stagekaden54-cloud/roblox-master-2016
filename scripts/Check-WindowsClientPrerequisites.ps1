@@ -61,7 +61,7 @@ if(-not [string]::IsNullOrWhiteSpace($contrib) -and (Test-Path -LiteralPath $con
  }
 }
 $missingCount=@($results|Where-Object{$_.Status -eq "MISSING"}).Count
-$reportFullPath=Join-Path (Get-Location).Path $ReportPath
+$reportFullPath = if ([System.IO.Path]::IsPathRooted($ReportPath)) { $ReportPath } else { Join-Path (Get-Location).Path $ReportPath }
 $reportDirectory=Split-Path -Parent $reportFullPath
 if($reportDirectory -and -not(Test-Path -LiteralPath $reportDirectory)){New-Item -ItemType Directory -Path $reportDirectory -Force|Out-Null}
 $lines=New-Object System.Collections.Generic.List[string]
@@ -70,7 +70,7 @@ $lines.Add("Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss K')");$lines.Add(
 $lines.Add("Repository: $repoRoot");$lines.Add("")
 $lines.Add("Missing checks: **$missingCount**");$lines.Add("")
 $lines.Add("| Status | Area | Detail |");$lines.Add("|---|---|---|")
-foreach($item in $results){$detail=($item.Detail -replace '\|','\|') -replace "\`r?\`n"," ";$area=$item.Area -replace '\|','\|';$lines.Add("| $($item.Status) | $area | $detail |")}
+foreach($item in $results){$detail=$item.Detail -replace '\|','\|';$area=$item.Area -replace '\|','\|';$lines.Add("| $($item.Status) | $area | $detail |")}
 $lines.Add("");$lines.Add("> Static presence/configuration audit only. It does not execute dependency binaries, inspect secret contents, prove ABI compatibility, or certify a Release build.")
 $lines|Set-Content -LiteralPath $reportFullPath -Encoding UTF8
 if($env:GITHUB_STEP_SUMMARY){$lines|Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding UTF8}
