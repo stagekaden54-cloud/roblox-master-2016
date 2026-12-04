@@ -2,6 +2,11 @@ name: BLOCK16 Contribs Archive Inspection
 
 on:
   workflow_dispatch:
+    inputs:
+      archive_url:
+        description: "Direct HTTPS download URL for the maintainer-published Contribs.zip (not the MediaFire landing page)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +28,8 @@ jobs:
 
       - name: Download and inspect the maintainer-published archive
         shell: pwsh
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
         run: |
           $ErrorActionPreference = "Stop"
           Set-StrictMode -Version Latest
@@ -34,67 +41,34 @@ jobs:
           $zipPath = Join-Path $work "Contribs.zip"
           $inventoryPath = Join-Path $work "contribs-inventory.csv"
           $reportPath = Join-Path $work "contribs-inspection.md"
-          $landingUrl = "https://www.mediafire.com/file/2srfgcurru99dfu/Contribs.zip/file"
+          $downloadUrl = $env:ARCHIVE_URL
+          $sourceUrl = $downloadUrl
 
           try {
-            Write-Host "Fetching the archive landing page..."
-            $page = Invoke-WebRequest -Uri $landingUrl -MaximumRedirection 10 -TimeoutSec 90 -Headers @{
+            if ([string]::IsNullOrWhiteSpace($downloadUrl)) {
+              throw "The archive_url workflow input is required."
+            }
+
+            $downloadUri = [Uri]$downloadUrl
+            if (-not $downloadUri.IsAbsoluteUri -or
+                $downloadUri.Scheme -ne "https" -or
+                ($downloadUri.Host -ne "mediafire.com" -and
+                 -not $downloadUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
+              throw "Provide a direct HTTPS download URL hosted on mediafire.com or one of its subdomains. The MediaFire landing page is not a direct download URL."
+            }
+
+            Write-Host "Downloading the supplied MediaFire archive URL..."
+            $response = Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -PassThru -MaximumRedirection 10 -TimeoutSec 1800 -Headers @{
               "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BLOCK16-Contribs-Inspector/1.0"
             }
-            $html = [string]$page.Content
 
-            $anchorMatch = [regex]::Match(
-              $html,
-              '(?is)<a\b(?=[^>]*\bid\s*=\s*["'']downloadButton["''])[^>]*>'
-            )
-
-            $downloadUrl = $null
-            if ($anchorMatch.Success) {
-              $hrefMatch = [regex]::Match(
-                $anchorMatch.Value,
-                '(?is)\bhref\s*=\s*["'']([^"'']+)["'']'
-              )
-              if ($hrefMatch.Success) {
-                $candidate = [System.Net.WebUtility]::HtmlDecode($hrefMatch.Groups[1].Value)
-                if ($candidate -match '^https?://') {
-                  $downloadUrl = $candidate
-                } elseif ($candidate.StartsWith('/')) {
-                  $downloadUrl = ([Uri]::new([Uri]$landingUrl, $candidate)).AbsoluteUri
-                }
+            if ($response.BaseResponse -and $response.BaseResponse.ResponseUri) {
+              $finalUri = [Uri]$response.BaseResponse.ResponseUri
+              if ($finalUri.Scheme -ne "https" -or
+                  ($finalUri.Host -ne "mediafire.com" -and
+                   -not $finalUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
+                throw "The download redirected outside the approved HTTPS MediaFire hostnames. Refusing the response."
               }
-
-              if (-not $downloadUrl) {
-                $scrambledMatch = [regex]::Match(
-                  $anchorMatch.Value,
-                  '(?is)\bdata-scrambled-url\s*=\s*["'']([^"'']+)["'']'
-                )
-                if ($scrambledMatch.Success) {
-                  try {
-                    $decoded = [Text.Encoding]::UTF8.GetString(
-                      [Convert]::FromBase64String($scrambledMatch.Groups[1].Value)
-                    )
-                    if ($decoded -match '^https?://') {
-                      $downloadUrl = $decoded
-                    }
-                  } catch {
-                    Write-Host "The page's encoded download attribute was not plain Base64."
-                  }
-                }
-              }
-            }
-
-            if (-not $downloadUrl) {
-              $directMatch = [regex]::Match(
-                $html,
-                '(?i)https?://download\d*\.mediafire\.com/[^"''\s<>]+'
-              )
-              if ($directMatch.Success) {
-                $downloadUrl = [System.Net.WebUtility]::HtmlDecode($directMatch.Value)
-              }
-            }
-
-            if (-not $downloadUrl) {
-              throw "MediaFire did not expose a recognizable direct download link. The page may require browser-side JavaScript or an additional verification step."
             }
 
             $downloadUri = [Uri]$downloadUrl
@@ -188,7 +162,7 @@ jobs:
             $report = @(
               "# BLOCK16 Contribs archive inspection"
               ""
-              "- Source page: $landingUrl"
+              "- Source page: $sourceUrl"
               "- Archive size: $($archiveInfo.Length) bytes"
               "- SHA-256: $sha256"
               "- ZIP entries: $($entries.Count)"
@@ -219,7 +193,7 @@ jobs:
             @(
               "# BLOCK16 Contribs download/inspection diagnostics"
               ""
-              "- Source page: $landingUrl"
+              "- Source page: $sourceUrl"
               "- Result: FAILED"
               "- Error: $($_.Exception.Message)"
               ""
