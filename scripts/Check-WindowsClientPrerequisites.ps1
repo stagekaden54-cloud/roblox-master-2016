@@ -34,7 +34,7 @@ function Get-ConfigNodes {
     $manager = New-Object System.Xml.XmlNamespaceManager($Xml.NameTable)
     $manager.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
     $all = @($Xml.SelectNodes("//m:ItemDefinitionGroup", $manager))
-    $expected = "'$(Configuration)|$(Platform)'=='" + $Configuration + "|Win32'"
+    $expected = [string]::Concat([char]39, '$(Configuration)|$(Platform)', [char]39, '==', [char]39, $Configuration, '|Win32', [char]39)
     return @($all | Where-Object { $_.GetAttribute("Condition") -eq $expected })
 }
 
@@ -191,7 +191,7 @@ foreach ($configuration in @("Debug", "Release")) {
 }
 
 # External source files compiled directly by this project are easy to overlook.
-foreach ($node in @($project.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").StartsWith("$(CONTRIB_PATH)", [System.StringComparison]::OrdinalIgnoreCase) })) {
+foreach ($node in @($project.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").StartsWith('$(CONTRIB_PATH)', [System.StringComparison]::OrdinalIgnoreCase) })) {
     $include = $node.GetAttribute("Include")
     $path = Expand-BuildPath $include
     if ($null -eq $path) {
