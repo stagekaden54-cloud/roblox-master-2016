@@ -1,0 +1,90 @@
+name: BLOCK16 Windows Release Compile and Link
+
+on:
+  workflow_dispatch:
+
+# Manual-only: do not run untrusted pull-request code on a persistent self-hosted runner.
+permissions:
+  contents: read
+
+concurrency:
+  group: block16-windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-compile-link:
+    name: Build WindowsClient Release (Win32)
+    runs-on: [self-hosted, windows, x64, block16-vs2012]
+    timeout-minutes: 90
+    env:
+      BUILD_CONFIGURATION: Release
+      BUILD_PLATFORM: Win32
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify legacy toolchain and dependency root
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:CONTRIB_PATH)) {
+            throw "CONTRIB_PATH is not configured in the self-hosted runner service environment."
+          }
+          if (-not (Test-Path -LiteralPath $env:CONTRIB_PATH -PathType Container)) {
+            throw "CONTRIB_PATH does not point to an existing directory."
+          }
+          $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+          if (-not $msbuild) {
+            throw "MSBuild was not found on PATH. Configure the runner with Visual Studio 2012 / v110 build tools."
+          }
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (Test-Path -LiteralPath $vswhere) {
+            $vsInstall = & $vswhere -latest -products '*' -property installationPath
+            if ($vsInstall) {
+              $v110Targets = Join-Path $vsInstall "MSBuild/Microsoft.Cpp/v4.0/V110"
+              if (-not (Test-Path -LiteralPath $v110Targets)) {
+                Write-Warning "v110 targets were not found at the standard path; MSBuild will make the authoritative check."
+              }
+            }
+          }
+          Write-Host "MSBuild: $($msbuild.Source)"
+          & $msbuild.Source -version -nologo
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild version check failed." }
+          Write-Host "CONTRIB_PATH is configured; its value is intentionally not printed."
+
+      - name: Run dependency audit report
+        shell: pwsh
+        run: |
+          ./scripts/Check-WindowsClientPrerequisites.ps1 -ReportPath "$env:RUNNER_TEMP/release-prerequisites-report.md"
+
+      - name: Build WindowsClient Release (compile/link only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outputDirectory = Join-Path $env:RUNNER_TEMP "block16-release-compile-link"
+          New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+          # Skip legacy pre/post-build events: these invoke old scripts and VMProtect packaging.
+          & msbuild.exe "WindowsClient/WindowsClient.vcxproj" /m /nologo /verbosity:minimal /t:Build /p:Configuration=$env:BUILD_CONFIGURATION /p:Platform=$env:BUILD_PLATFORM /p:PreBuildEventUseInBuild=false /p:PostBuildEventUseInBuild=false /p:BuildProjectReferences=false "/p:OutDir=$outputDirectory\"
+          if ($LASTEXITCODE -ne 0) {
+            throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE."
+          }
+          $executable = Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe"
+          if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw "MSBuild reported success but RobloxPlayerBetaRaw.exe was not produced."
+          }
+          Write-Host "Compile/link output verified: $executable"
+
+      - name: Upload compile/link output and audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: block16-windows-release-compile-link
+          path: |
+            ${{ runner.temp }}/block16-release-compile-link/**
+            ${{ runner.temp }}/release-prerequisites-report.md
+          if-no-files-found: warn
+          retention-days: 14
