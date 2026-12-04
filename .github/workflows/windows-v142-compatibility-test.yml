@@ -59,6 +59,49 @@ jobs:
           "MSBuild path: $msbuild" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           "MSVC v142 directories found: $($v142.Count)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
+      - name: Ensure v142 ATL headers are installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $installer = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vs_installer.exe"
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          $toolsetRoot = Join-Path $vsInstall "VC/Tools/MSVC"
+          $v142Directory = Get-ChildItem -LiteralPath $toolsetRoot -Directory |
+            Where-Object { $_.Name -like '14.29*' } |
+            Select-Object -First 1
+          if (-not $v142Directory) {
+            throw "The v142 compiler directory was not found."
+          }
+
+          $atlHeader = Join-Path $v142Directory.FullName "atlmfc/include/atlsync.h"
+          if (-not (Test-Path -LiteralPath $atlHeader)) {
+            if (-not (Test-Path -LiteralPath $installer)) {
+              throw "Visual Studio Installer was not found; cannot add the v142 ATL component."
+            }
+            $component = "Microsoft.VisualStudio.Component.VC.14.29.16.11.ATL"
+            Write-Host "Installing the official Microsoft v142 ATL component: $component"
+            $arguments = @(
+              "modify",
+              "--installPath", $vsInstall,
+              "--add", $component,
+              "--quiet",
+              "--wait",
+              "--norestart",
+              "--nocache"
+            )
+            $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+            if ($process.ExitCode -notin @(0, 3010)) {
+              throw "Visual Studio Installer failed with exit code $($process.ExitCode)."
+            }
+          }
+
+          if (-not (Test-Path -LiteralPath $atlHeader)) {
+            throw "The v142 ATL header atlsync.h is still missing after component verification."
+          }
+          "v142 ATL header verified: $atlHeader" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
       - name: Check external dependency root
         shell: pwsh
         run: |
