@@ -1,0 +1,120 @@
+name: BLOCK16 Windows v142 Compatibility Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: block16-v142-compatibility-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compatibility-test:
+    name: Test WindowsClient with MSVC v142
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      BUILD_CONFIGURATION: Release
+      BUILD_PLATFORM: Win32
+      PLATFORM_TOOLSET: v142
+      CONTRIB_PATH: ${{ github.workspace }}\\Contribs
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Locate Visual Studio and verify v142
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere)) {
+            throw "vswhere.exe was not found on the hosted Windows runner."
+          }
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsInstall)) {
+            throw "Visual Studio installation could not be located."
+          }
+          $msbuild = Join-Path $vsInstall "MSBuild/Current/Bin/MSBuild.exe"
+          if (-not (Test-Path -LiteralPath $msbuild)) {
+            throw "MSBuild.exe was not found under the Visual Studio installation."
+          }
+          $toolsetRoot = Join-Path $vsInstall "VC/Tools/MSVC"
+          $v142 = @(Get-ChildItem -LiteralPath $toolsetRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '14.2*' })
+          if ($v142.Count -eq 0) {
+            throw "MSVC v142 (14.2x) is not installed. No project files were changed."
+          }
+          Write-Host "Visual Studio: $vsInstall"
+          Write-Host "MSBuild: $msbuild"
+          Write-Host "MSVC v142 directories:"
+          $v142 | ForEach-Object { Write-Host " - $($_.FullName)" }
+          & $msbuild -version -nologo
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild version check failed." }
+          "MSBuild path: $msbuild" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "MSVC v142 directories found: $($v142.Count)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Check external dependency root
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath $env:CONTRIB_PATH -PathType Container) {
+            "CONTRIB_PATH exists: $env:CONTRIB_PATH" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          } else {
+            "CONTRIB_PATH is missing: $env:CONTRIB_PATH" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            Write-Warning "The repository's documented Contribs directory is not present. The compile attempt may stop on missing third-party headers or libraries."
+          }
+
+      - name: Run dependency audit
+        shell: pwsh
+        run: |
+          ./scripts/Check-WindowsClientPrerequisites.ps1 -ReportPath "$env:RUNNER_TEMP/v142-prerequisites-report.md"
+
+      - name: Attempt Release compile/link with v142 override
+        id: compile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $outputDirectory = Join-Path $env:RUNNER_TEMP "block16-v142-output"
+          $logPath = Join-Path $env:RUNNER_TEMP "block16-v142-msbuild.log"
+          New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          $msbuild = Join-Path $vsInstall "MSBuild/Current/Bin/MSBuild.exe"
+
+          # Global PlatformToolset override applies only to this CI invocation.
+          # The checked-in project files remain v110; pre/post-build packaging events are disabled.
+          & $msbuild "WindowsClient/WindowsClient.vcxproj" /m /nologo /verbosity:minimal /t:Build "/p:Configuration=$env:BUILD_CONFIGURATION" "/p:Platform=$env:BUILD_PLATFORM" "/p:PlatformToolset=$env:PLATFORM_TOOLSET" /p:PreBuildEventUseInBuild=false /p:PostBuildEventUseInBuild=false /p:BuildProjectReferences=false "/p:OutDir=$outputDirectory\" 2>&1 |
+            Tee-Object -FilePath $logPath
+          $buildExitCode = $LASTEXITCODE
+          "build_exit_code=$buildExitCode" | Out-File -FilePath "$env:RUNNER_TEMP/v142-result.txt" -Encoding utf8
+          if ($buildExitCode -eq 0) {
+            $executable = Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe"
+            if (Test-Path -LiteralPath $executable -PathType Leaf) {
+              "v142 compile/link: SUCCESS; RobloxPlayerBetaRaw.exe produced." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            } else {
+              "v142 compile/link: MSBuild returned success, but expected executable was not found." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+              exit 1
+            }
+          } else {
+            "v142 compile/link: FAILED with exit code $buildExitCode. Review the attached MSBuild log and dependency report." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            exit $buildExitCode
+          }
+
+      - name: Upload compatibility logs and any output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: block16-windows-v142-compatibility
+          path: |
+            ${{ runner.temp }}/block16-v142-msbuild.log
+            ${{ runner.temp }}/v142-prerequisites-report.md
+            ${{ runner.temp }}/v142-result.txt
+            ${{ runner.temp }}/block16-v142-output/**
+          if-no-files-found: warn
+          retention-days: 7
