@@ -29,46 +29,100 @@ jobs:
           "Runner image: windows-2022" | Out-File $report -Append
           "" | Out-File $report -Append
 
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsInstallations = @()
+
           "=== Visual Studio installations ===" | Out-File $report -Append
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           if (Test-Path $vswhere) {
-            & $vswhere -all -products * -format table | Out-File $report -Append
+            $vswhereOutput = & $vswhere -all -products '*' -format json 2>&1
+            $vswhereExitCode = $LASTEXITCODE
+            if ($vswhereExitCode -eq 0) {
+              try {
+                $parsedInstallations = ($vswhereOutput -join "`n") | ConvertFrom-Json
+                $vsInstallations = @($parsedInstallations)
+                if ($vsInstallations.Count -gt 0) {
+                  foreach ($installation in $vsInstallations) {
+                    "Product: $($installation.productId)" | Out-File $report -Append
+                    "Version: $($installation.installationVersion)" | Out-File $report -Append
+                    "Path: $($installation.installationPath)" | Out-File $report -Append
+                    "" | Out-File $report -Append
+                  }
+                } else {
+                  "vswhere found no Visual Studio installations." | Out-File $report -Append
+                }
+              } catch {
+                "Could not parse vswhere JSON output: $($_.Exception.Message)" | Out-File $report -Append
+                ($vswhereOutput -join "`n") | Out-File $report -Append
+              }
+            } else {
+              "vswhere exited with code $vswhereExitCode." | Out-File $report -Append
+              ($vswhereOutput -join "`n") | Out-File $report -Append
+            }
           } else {
-            "vswhere.exe not found" | Out-File $report -Append
+            "vswhere.exe not found at: $vswhere" | Out-File $report -Append
           }
 
           "" | Out-File $report -Append
           "=== MSBuild ===" | Out-File $report -Append
-          $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
-          if ($msbuild) {
-            $msbuild.Source | Out-File $report -Append
-            & $msbuild.Source -version -nologo 2>&1 | Out-File $report -Append
+          $msbuildCandidates = @()
+          foreach ($installation in $vsInstallations) {
+            if ($installation.installationPath) {
+              $candidate = Join-Path $installation.installationPath "MSBuild\Current\Bin\MSBuild.exe"
+              if (Test-Path $candidate) {
+                $msbuildCandidates += $candidate
+              }
+            }
+          }
+          $pathMsbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+          if ($pathMsbuild) {
+            $msbuildCandidates += $pathMsbuild.Source
+          }
+          $msbuildCandidates = @($msbuildCandidates | Select-Object -Unique)
+          if ($msbuildCandidates.Count -gt 0) {
+            foreach ($msbuildPath in $msbuildCandidates) {
+              "Found: $msbuildPath" | Out-File $report -Append
+              $msbuildVersion = & $msbuildPath -version -nologo 2>&1
+              "Version output:" | Out-File $report -Append
+              ($msbuildVersion | Out-String).Trim() | Out-File $report -Append
+              "" | Out-File $report -Append
+            }
           } else {
-            "MSBuild not found on PATH" | Out-File $report -Append
+            "MSBuild.exe was not found through Visual Studio installation paths or PATH." | Out-File $report -Append
           }
 
           "" | Out-File $report -Append
           "=== Installed MSVC toolset directories ===" | Out-File $report -Append
-          $toolsetRoots = @(
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\BuildTools\VC\Tools\MSVC",
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC",
-            "${env:ProgramFiles}\Microsoft Visual Studio\2022"
+          $toolsetRoots = @()
+          foreach ($installation in $vsInstallations) {
+            if ($installation.installationPath) {
+              $toolsetRoots += (Join-Path $installation.installationPath "VC\Tools\MSVC")
+            }
+          }
+          $toolsetRoots += @(
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\2019\BuildTools\VC\Tools\MSVC"),
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC")
           )
+          $toolsetRoots = @($toolsetRoots | Select-Object -Unique)
+          $foundMsvc = $false
           foreach ($root in $toolsetRoots) {
             if (Test-Path $root) {
+              $foundMsvc = $true
               "Found: $root" | Out-File $report -Append
               Get-ChildItem $root -Directory -ErrorAction SilentlyContinue |
                 Select-Object -ExpandProperty Name |
                 Out-File $report -Append
             }
           }
+          if (-not $foundMsvc) {
+            "No MSVC toolset directories found in the discovered Visual Studio installations." | Out-File $report -Append
+          }
 
           "" | Out-File $report -Append
           "=== Legacy v110 toolset search ===" | Out-File $report -Append
           $legacyRoots = @(
-            "${env:ProgramFiles(x86)}\MSBuild\Microsoft.Cpp\v4.0\V110",
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 11.0\VC",
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 11.0\Common7\IDE"
+            (Join-Path ${env:ProgramFiles(x86)} "MSBuild\Microsoft.Cpp\v4.0\V110"),
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio 11.0\VC"),
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio 11.0\Common7\IDE")
           )
           $foundLegacy = $false
           foreach ($root in $legacyRoots) {
