@@ -1,0 +1,121 @@
+name: BLOCK16 Windows Project Validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/**'
+      - 'WindowsClient/**'
+      - 'scripts/Check-WindowsClientPrerequisites.ps1'
+      - 'Client_2012.sln'
+      - 'CustomBuildRules.props'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'WindowsClient/**'
+      - 'scripts/Check-WindowsClientPrerequisites.ps1'
+      - 'Client_2012.sln'
+      - 'CustomBuildRules.props'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: block16-project-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate workflow YAML and Windows project metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install YAML parser
+        run: python -m pip install --disable-pip-version-check PyYAML==6.0.2
+
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          workflows = sorted(Path(".github/workflows").glob("*.yml"))
+          workflows += sorted(Path(".github/workflows").glob("*.yaml"))
+          if not workflows:
+              raise SystemExit("No GitHub Actions workflow files were found.")
+
+          for path in workflows:
+              with path.open(encoding="utf-8-sig") as stream:
+                  yaml.load(stream, Loader=yaml.BaseLoader)
+              print(f"YAML OK: {path}")
+          print(f"Validated {len(workflows)} workflow file(s).")
+          PY
+
+      - name: Validate WindowsClient project XML and Release configuration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          project_path = Path("WindowsClient/WindowsClient.vcxproj")
+          if not project_path.is_file():
+              raise SystemExit(f"Missing project: {project_path}")
+
+          root = ET.parse(project_path).getroot()
+          ns = {"msbuild": "http://schemas.microsoft.com/developer/msbuild/2003"}
+
+          configs = {
+              node.attrib.get("Include")
+              for node in root.findall(".//msbuild:ProjectConfiguration", ns)
+          }
+          if "Release|Win32" not in configs:
+              raise SystemExit("Release|Win32 project configuration is missing.")
+
+          release_groups = [
+              node for node in root.findall(".//msbuild:PropertyGroup", ns)
+              if node.attrib.get("Label") == "Configuration"
+              and "Release|Win32" in node.attrib.get("Condition", "")
+          ]
+          toolsets = {
+              (node.text or "").strip()
+              for group in release_groups
+              for node in group.findall("msbuild:PlatformToolset", ns)
+          }
+          if "v110" not in toolsets:
+              raise SystemExit(f"Expected legacy v110 toolset; found: {sorted(toolsets)}")
+
+          print("Project XML is well-formed.")
+          print("Release|Win32 configuration is present.")
+          print("Release configuration requests PlatformToolset v110.")
+          PY
+
+      - name: Validate prerequisite audit PowerShell syntax
+        shell: pwsh
+        run: |
+          $path = "scripts/Check-WindowsClientPrerequisites.ps1"
+          if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Missing prerequisite audit script: $path"
+          }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path $path).Path,
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "Prerequisite audit script has PowerShell syntax errors."
+          }
+          Write-Host "PowerShell syntax OK: $path"
