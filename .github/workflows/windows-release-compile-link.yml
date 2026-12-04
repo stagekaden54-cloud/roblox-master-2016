@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: block16-windows-release-\u0024{{ github.ref }}
+  group: block16-windows-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -44,9 +44,11 @@ jobs:
           $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
           if (Test-Path -LiteralPath $vswhere) {
             $vsInstall = & $vswhere -latest -products '*' -property installationPath
-            $v110Targets = Join-Path $vsInstall "MSBuild/Microsoft.Cpp/v4.0/V110"
-            if (-not (Test-Path -LiteralPath $v110Targets)) {
-              Write-Warning "v110 targets were not found at the standard path; MSBuild will make the authoritative check."
+            if ($vsInstall) {
+              $v110Targets = Join-Path $vsInstall "MSBuild/Microsoft.Cpp/v4.0/V110"
+              if (-not (Test-Path -LiteralPath $v110Targets)) {
+                Write-Warning "v110 targets were not found at the standard path; MSBuild will make the authoritative check."
+              }
             }
           }
           Write-Host "MSBuild: $($msbuild.Source)"
@@ -82,7 +84,7 @@ jobs:
         with:
           name: block16-windows-release-compile-link
           path: |
-            \u0024{{ runner.temp }}/block16-release-compile-link/**
-            \u0024{{ runner.temp }}/release-prerequisites-report.md
+            ${{ runner.temp }}/block16-release-compile-link/**
+            ${{ runner.temp }}/release-prerequisites-report.md
           if-no-files-found: warn
           retention-days: 14
