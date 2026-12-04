@@ -103,10 +103,32 @@ jobs:
             if ($installerExitCode -notin @(0, 3010)) {
               throw "Visual Studio setup.exe failed with exit code $installerExitCode."
             }
+
+            # The installer can return before its background servicing operation
+            # has finished. Wait for the actual ATL header instead of checking immediately.
+            $deadline = (Get-Date).AddMinutes(10)
+            while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $atlHeader)) {
+              Start-Sleep -Seconds 10
+            }
           }
 
           if (-not (Test-Path -LiteralPath $atlHeader)) {
-            throw "The v142 ATL header atlsync.h is still missing after component verification."
+            Write-Host "ATL header still missing: $atlHeader"
+            Write-Host "Recent Visual Studio installer logs:"
+            $logRoots = @(
+              (Join-Path $env:TEMP "dd_setup_*"),
+              (Join-Path $env:TEMP "dd_installer_*")
+            )
+            foreach ($pattern in $logRoots) {
+              Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 5 |
+                ForEach-Object {
+                  Write-Host "--- $($_.FullName) ---"
+                  Get-Content -LiteralPath $_.FullName -Tail 80 -ErrorAction SilentlyContinue
+                }
+            }
+            throw "The v142 ATL header atlsync.h did not appear within 10 minutes after the installer command. Review installer diagnostics above."
           }
           "v142 ATL header verified: $atlHeader" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
