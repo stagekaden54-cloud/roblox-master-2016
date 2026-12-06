@@ -2,11 +2,6 @@ name: BLOCK16 Contribs Archive Inspection
 
 on:
   workflow_dispatch:
-    inputs:
-      archive_url:
-        description: "Direct HTTPS download URL for the maintainer-published Contribs.zip (not the MediaFire landing page)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -29,7 +24,7 @@ jobs:
       - name: Download and inspect the maintainer-published archive
         shell: pwsh
         env:
-          ARCHIVE_URL: ${{ inputs.archive_url }}
+          ARCHIVE_URL: ${{ secrets.CONTRIBS_ARCHIVE_URL }}
         run: |
           $ErrorActionPreference = "Stop"
           Set-StrictMode -Version Latest
@@ -42,11 +37,10 @@ jobs:
           $inventoryPath = Join-Path $work "contribs-inventory.csv"
           $reportPath = Join-Path $work "contribs-inspection.md"
           $downloadUrl = $env:ARCHIVE_URL
-          $sourceUrl = $downloadUrl
 
           try {
             if ([string]::IsNullOrWhiteSpace($downloadUrl)) {
-              throw "The archive_url workflow input is required."
+              throw "Add a repository Actions secret named CONTRIBS_ARCHIVE_URL containing the direct MediaFire download URL, then rerun this workflow."
             }
 
             $downloadUri = [Uri]$downloadUrl
@@ -54,40 +48,29 @@ jobs:
                 $downloadUri.Scheme -ne "https" -or
                 ($downloadUri.Host -ne "mediafire.com" -and
                  -not $downloadUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
-              throw "Provide a direct HTTPS download URL hosted on mediafire.com or one of its subdomains. The MediaFire landing page is not a direct download URL."
+              throw "The configured URL must be a direct HTTPS download URL hosted on mediafire.com or one of its subdomains."
             }
 
-            Write-Host "Downloading the supplied MediaFire archive URL..."
-            $response = Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -PassThru -MaximumRedirection 10 -TimeoutSec 1800 -Headers @{
-              "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BLOCK16-Contribs-Inspector/1.0"
+            Write-Host "Downloading the configured MediaFire archive with curl..."
+            $effectiveUrl = & curl.exe --location --fail --silent --show-error --max-redirs 10 --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1800 --max-filesize 8589934592 --output $zipPath --write-out '%{url_effective}' $downloadUrl
+            $curlExitCode = $LASTEXITCODE
+            if ($curlExitCode -ne 0) {
+              throw "curl.exe download failed with exit code $curlExitCode."
             }
 
-            if ($response.BaseResponse -and $response.BaseResponse.ResponseUri) {
-              $finalUri = [Uri]$response.BaseResponse.ResponseUri
-              if ($finalUri.Scheme -ne "https" -or
-                  ($finalUri.Host -ne "mediafire.com" -and
-                   -not $finalUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
-                throw "The download redirected outside the approved HTTPS MediaFire hostnames. Refusing the response."
-              }
+            $finalUri = [Uri]([string]$effectiveUrl)
+            if ($finalUri.Scheme -ne "https" -or
+                ($finalUri.Host -ne "mediafire.com" -and
+                 -not $finalUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
+              Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+              throw "The final download URL was outside the approved HTTPS MediaFire hostnames. The downloaded file was discarded."
             }
 
-            $downloadUri = [Uri]$downloadUrl
-            if ($downloadUri.Scheme -ne "https" -or
-                ($downloadUri.Host -ne "mediafire.com" -and
-                 -not $downloadUri.Host.EndsWith(".mediafire.com", [StringComparison]::OrdinalIgnoreCase))) {
-              throw "The resolved download link is not an HTTPS MediaFire host. Refusing to download from an unexpected host."
+            if (-not (Test-Path -LiteralPath $zipPath)) {
+              throw "The download completed without creating the archive file."
             }
 
-            Write-Host "Downloading archive from the resolved MediaFire link..."
-            $response = Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -PassThru -MaximumRedirection 10 -TimeoutSec 1800 -Headers @{
-              "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BLOCK16-Contribs-Inspector/1.0"
-            }
-
-            if (-not (Test-Path $zipPath)) {
-              throw "The download request completed without creating the archive file."
-            }
-
-            $archiveInfo = Get-Item $zipPath
+            $archiveInfo = Get-Item -LiteralPath $zipPath
             if ($archiveInfo.Length -lt 4) {
               throw "The downloaded file is too small to be a ZIP archive."
             }
@@ -147,22 +130,17 @@ jobs:
               }
             }
 
-            $unsafeEntries = @(
-              $entries | Where-Object {
-                $_.Path -match '(^/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$))'
-              }
-            )
-            $executableEntries = @(
-              $entries | Where-Object {
-                $_.Path -match '(?i)\.(exe|dll|sys|bat|cmd|ps1|msi|com|scr|vbs|js|lnk)$'
-              }
-            )
-
+            $unsafeEntries = @($entries | Where-Object {
+              $_.Path -match '(^/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$))'
+            })
+            $executableEntries = @($entries | Where-Object {
+              $_.Path -match '(?i)\.(exe|dll|sys|bat|cmd|ps1|msi|com|scr|vbs|js|lnk)$'
+            })
             $totalUncompressed = ($entries | Measure-Object -Property UncompressedBytes -Sum).Sum
+
             $report = @(
               "# BLOCK16 Contribs archive inspection"
               ""
-              "- Source page: $sourceUrl"
               "- Archive size: $($archiveInfo.Length) bytes"
               "- SHA-256: $sha256"
               "- ZIP entries: $($entries.Count)"
@@ -193,7 +171,6 @@ jobs:
             @(
               "# BLOCK16 Contribs download/inspection diagnostics"
               ""
-              "- Source page: $sourceUrl"
               "- Result: FAILED"
               "- Error: $($_.Exception.Message)"
               ""
