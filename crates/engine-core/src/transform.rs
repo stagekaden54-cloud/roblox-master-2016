@@ -11,11 +11,7 @@ pub struct Transform {
 
 impl Transform {
     /// Creates a transform from its position, rotation, and scale.
-    pub const fn new(
-        position: [f32; 3],
-        rotation_degrees: [f32; 3],
-        scale: [f32; 3],
-    ) -> Self {
+    pub const fn new(position: [f32; 3], rotation_degrees: [f32; 3], scale: [f32; 3]) -> Self {
         Self {
             position,
             rotation_degrees,
