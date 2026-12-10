@@ -52,11 +52,7 @@ impl World {
     }
 
     /// Creates a part and returns its entity handle.
-    pub fn spawn_part(
-        &mut self,
-        part: Part,
-        transform: Transform,
-    ) -> Result<Entity, WorldError> {
+    pub fn spawn_part(&mut self, part: Part, transform: Transform) -> Result<Entity, WorldError> {
         if let Some(index) = self.free_slots.pop() {
             let slot = &mut self.slots[index as usize];
             debug_assert!(slot.part.is_none());
@@ -70,8 +66,8 @@ impl World {
             });
         }
 
-        let index = u32::try_from(self.slots.len())
-            .map_err(|_| WorldError::EntityCapacityExceeded)?;
+        let index =
+            u32::try_from(self.slots.len()).map_err(|_| WorldError::EntityCapacityExceeded)?;
 
         self.slots.push(Slot {
             generation: 0,
@@ -156,18 +152,15 @@ impl World {
 
     /// Iterates over live entities, their parts, and their transforms.
     pub fn iter(&self) -> impl Iterator<Item = (Entity, &Part, &Transform)> {
-        self.slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| {
-                let part = slot.part.as_ref()?;
-                let index = u32::try_from(index).ok()?;
-                let entity = Entity {
-                    index,
-                    generation: slot.generation,
-                };
-                Some((entity, part, &slot.transform))
-            })
+        self.slots.iter().enumerate().filter_map(|(index, slot)| {
+            let part = slot.part.as_ref()?;
+            let index = u32::try_from(index).ok()?;
+            let entity = Entity {
+                index,
+                generation: slot.generation,
+            };
+            Some((entity, part, &slot.transform))
+        })
     }
 
     fn slot(&self, entity: Entity) -> Option<&Slot> {
