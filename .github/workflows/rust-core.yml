@@ -1,6 +1,7 @@
 name: Rust Engine Core
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - studworks-rust-rewrite
