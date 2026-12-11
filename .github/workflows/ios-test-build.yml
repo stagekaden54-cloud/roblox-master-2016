@@ -38,10 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           # Typesetter files were corrupted by prior partial uploads. Restore
-          # clean originals from the bulk-import commit, then apply Clang fixes:
-          # 1) bool* textFits must be null-checked and dereferenced
-          # 2) int line length must be cast to size_t (C++11 narrowing)
-          # 3) ScreenSpaceEffect: unsigned fbWidth/Height -> float needs cast
+          # clean originals from the bulk-import commit, then apply Clang fixes.
           ORIG=951edadbf4b3176c1dfbceb676eadd7aea0cef10
           echo "Restoring Typesetter sources from $ORIG"
           git show "$ORIG:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
@@ -98,13 +95,26 @@ jobs:
               text = text.replace(old, new, 1)
               path.write_text(text)
           print("ScreenSpaceEffect.cpp patched")
+
+          # --- FastCluster ---
+          path = Path("Rendering/GfxRender/FastCluster.cpp")
+          text = path.read_text()
+          old = "BatchInstance bi = {part, decal, batch.bones.size() - 1, material.uvOffsetScale, resources};"
+          new = "BatchInstance bi = {part, decal, static_cast<unsigned int>(batch.bones.size() - 1), material.uvOffsetScale, resources};"
+          if old not in text:
+              if "static_cast<unsigned int>(batch.bones.size() - 1)" not in text:
+                  raise SystemExit("FastCluster: expected BatchInstance pattern not found")
+          else:
+              text = text.replace(old, new, 1)
+              path.write_text(text)
+          print("FastCluster.cpp patched")
           PY
 
           echo "=== Patch verification ==="
           grep -n "textFits && !\*textFits" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
           grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
           grep -n "static_cast<float>(fbWidth)" Rendering/GfxRender/ScreenSpaceEffect.cpp || true
-          wc -l Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp Rendering/GfxRender/ScreenSpaceEffect.cpp
+          grep -n "static_cast<unsigned int>(batch.bones.size" Rendering/GfxRender/FastCluster.cpp || true
       - name: Prepare Boost 1.55.0 headers
         shell: bash
         run: |
@@ -117,8 +127,6 @@ jobs:
           shasum -a 256 "$archive" | tee diagnostics/boost-download.sha256
           tar -xjf "$archive" -C "$contrib"
           grep -Eq '^#define BOOST_VERSION 105500' "$boost_root/boost/version.hpp"
-          # This repository requires its Boost user-config marker; vanilla Boost's
-          # user.hpp is empty, so generate the minimal project-specific config.
           printf '#pragma once\n#define ROBLOX_BOOST_CONFIGS 1\n' > "$boost_root/boost/config/user.hpp"
           mkdir -p "$boost_root/include"
           ln -s ../boost "$boost_root/include/boost"
@@ -131,14 +139,12 @@ jobs:
           set -euo pipefail
           contrib="$CONTRIB_PATH"
           archive="$RUNNER_TEMP/SDL2-2.0.4.tar.gz"
-          # Projects expect: $(CONTRIB_PATH)/SDL2.0.4/include/SDL_scancode.h
           sdl_dest="$contrib/SDL2.0.4"
           mkdir -p "$sdl_dest"
           curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
             https://www.libsdl.org/release/SDL2-2.0.4.tar.gz -o "$archive"
           shasum -a 256 "$archive" | tee diagnostics/sdl2-download.sha256
           tar -xzf "$archive" -C "$RUNNER_TEMP"
-          # SDL2-2.0.4/include/* -> CONTRIB_PATH/SDL2.0.4/include/
           mkdir -p "$sdl_dest/include"
           cp -R "$RUNNER_TEMP/SDL2-2.0.4/include/." "$sdl_dest/include/"
           test -f "$sdl_dest/include/SDL_scancode.h"
@@ -152,10 +158,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # Modern Xcode/libc++ notes:
-          # - Boost 1.55 uses std::unary_function (deprecated) under -Werror
-          # - Project still references libstdc++ and very old deployment targets
-          # Keep this diagnostic job focused on the next real compile errors.
+          # Diagnostic flags for modern Xcode vs 2016-era sources:
+          # - libc++ + deployment target 12
+          # - silence Boost/unary_function deprecations
+          # - silence C++11 narrowing (size_t/unsigned long -> unsigned/float)
+          #   which is pervasive in this codebase on 64-bit
           xcodebuild \
             -project iOS/RobloxMobile.xcodeproj \
             -target Roblox \
@@ -170,7 +177,7 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             CLANG_CXX_LIBRARY=libc++ \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
-            OTHER_CPLUSPLUSFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
+            OTHER_CPLUSPLUSFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations -Wno-c++11-narrowing" \
             OTHER_CFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
             build 2>&1 | tee diagnostics/build.log
       - name: Upload diagnostic logs
