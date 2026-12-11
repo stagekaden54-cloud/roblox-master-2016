@@ -52,6 +52,24 @@ jobs:
           test -f "$boost_root/include/boost/config/user.hpp"
           echo "CONTRIB_PATH=$contrib" >> "$GITHUB_ENV"
           echo "Boost headers prepared at $boost_root/include" | tee diagnostics/dependencies.log
+      - name: Prepare SDL2 2.0.4 headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          contrib="$CONTRIB_PATH"
+          archive="$RUNNER_TEMP/SDL2-2.0.4.tar.gz"
+          # Projects expect: $(CONTRIB_PATH)/SDL2.0.4/include/SDL_scancode.h
+          sdl_dest="$contrib/SDL2.0.4"
+          mkdir -p "$sdl_dest"
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
+            https://www.libsdl.org/release/SDL2-2.0.4.tar.gz -o "$archive"
+          shasum -a 256 "$archive" | tee diagnostics/sdl2-download.sha256
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          # SDL2-2.0.4/include/* -> CONTRIB_PATH/SDL2.0.4/include/
+          mkdir -p "$sdl_dest/include"
+          cp -R "$RUNNER_TEMP/SDL2-2.0.4/include/." "$sdl_dest/include/"
+          test -f "$sdl_dest/include/SDL_scancode.h"
+          echo "SDL2 headers prepared at $sdl_dest/include" | tee -a diagnostics/dependencies.log
       - name: Discover targets
         shell: bash
         run: |
