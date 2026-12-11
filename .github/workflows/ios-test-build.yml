@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Inspect environment and bundled tools
         shell: bash
         run: |
@@ -32,6 +33,69 @@ jobs:
             echo '=== Dependency inventory ==='
             find fmod/iOS -maxdepth 1 -type f -print
           } 2>&1 | tee diagnostics/environment.log
+      - name: Restore and patch Typesetter sources for modern Clang
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Files were corrupted by prior partial uploads. Restore clean originals
+          # from the repository's first commit, then apply the two required fixes:
+          # 1) bool* textFits must be null-checked and dereferenced
+          # 2) int line length must be cast to size_t (C++11 narrowing)
+          FIRST=$(git rev-list --max-parents=0 HEAD)
+          echo "Restoring Typesetter sources from $FIRST"
+          git show "$FIRST:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
+          git show "$FIRST:Rendering/GfxRender/TypesetterBitmap.cpp" > Rendering/GfxRender/TypesetterBitmap.cpp
+
+          # Dynamic: pointer comparison -> null-check + dereference
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("Rendering/GfxRender/TypesetterDynamic.cpp")
+          text = path.read_text()
+          old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
+          new = "if (DFFlag::TextScaleDontWrapInWords && textFits && !*textFits)"
+          if old not in text:
+              # already fixed or different form
+              if "textFits && !*textFits" not in text:
+                  raise SystemExit("Dynamic: expected textFits pattern not found")
+          else:
+              text = text.replace(old, new, 1)
+          # size_t narrowing in GlyphLine initializer
+          old2 = "GlyphLine line = {stringUnicode.data() + lineStart, lineEnd - lineStart, yoffset, width};"
+          new2 = "GlyphLine line = {stringUnicode.data() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
+          if old2 in text:
+              text = text.replace(old2, new2, 1)
+          elif "static_cast<size_t>(lineEnd - lineStart)" not in text:
+              raise SystemExit("Dynamic: expected GlyphLine pattern not found")
+          path.write_text(text)
+          print("TypesetterDynamic.cpp patched")
+          PY
+
+          # Bitmap: same textFits fix
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("Rendering/GfxRender/TypesetterBitmap.cpp")
+          text = path.read_text()
+          old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
+          new = "if (DFFlag::TextScaleDontWrapInWords && textFits && !*textFits)"
+          if old not in text:
+              if "textFits && !*textFits" not in text:
+                  raise SystemExit("Bitmap: expected textFits pattern not found")
+          else:
+              text = text.replace(old, new, 1)
+          # Bitmap pushLine also uses int length; cast for consistency
+          old2 = "GlyphLine line = {s.c_str() + lineStart, lineEnd - lineStart, yoffset, width};"
+          new2 = "GlyphLine line = {s.c_str() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
+          if old2 in text:
+              text = text.replace(old2, new2, 1)
+          path.write_text(text)
+          print("TypesetterBitmap.cpp patched")
+          PY
+
+          echo "=== Patched measure() blocks ==="
+          grep -n "textFits" Rendering/GfxRender/TypesetterDynamic.cpp | head -5
+          grep -n "textFits" Rendering/GfxRender/TypesetterBitmap.cpp | head -5
+          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp || true
+          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterBitmap.cpp || true
       - name: Prepare Boost 1.55.0 headers
         shell: bash
         run: |
