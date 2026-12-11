@@ -37,8 +37,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Typesetter files were corrupted by prior partial uploads. Restore
-          # clean originals from the bulk-import commit, then apply Clang fixes.
           ORIG=951edadbf4b3176c1dfbceb676eadd7aea0cef10
           echo "Restoring Typesetter sources from $ORIG"
           git show "$ORIG:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
@@ -47,16 +45,14 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          # --- TypesetterDynamic ---
           path = Path("Rendering/GfxRender/TypesetterDynamic.cpp")
           text = path.read_text()
           old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
           new = "if (DFFlag::TextScaleDontWrapInWords && textFits && !*textFits)"
-          if old not in text:
-              if "textFits && !*textFits" not in text:
-                  raise SystemExit("Dynamic: expected textFits pattern not found")
-          else:
+          if old in text:
               text = text.replace(old, new, 1)
+          elif "textFits && !*textFits" not in text:
+              raise SystemExit("Dynamic: expected textFits pattern not found")
           old2 = "GlyphLine line = {stringUnicode.data() + lineStart, lineEnd - lineStart, yoffset, width};"
           new2 = "GlyphLine line = {stringUnicode.data() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
           if old2 in text:
@@ -66,16 +62,14 @@ jobs:
           path.write_text(text)
           print("TypesetterDynamic.cpp patched")
 
-          # --- TypesetterBitmap ---
           path = Path("Rendering/GfxRender/TypesetterBitmap.cpp")
           text = path.read_text()
           old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
           new = "if (DFFlag::TextScaleDontWrapInWords && textFits && !*textFits)"
-          if old not in text:
-              if "textFits && !*textFits" not in text:
-                  raise SystemExit("Bitmap: expected textFits pattern not found")
-          else:
+          if old in text:
               text = text.replace(old, new, 1)
+          elif "textFits && !*textFits" not in text:
+              raise SystemExit("Bitmap: expected textFits pattern not found")
           old2 = "GlyphLine line = {s.c_str() + lineStart, lineEnd - lineStart, yoffset, width};"
           new2 = "GlyphLine line = {s.c_str() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
           if old2 in text:
@@ -83,69 +77,46 @@ jobs:
           path.write_text(text)
           print("TypesetterBitmap.cpp patched")
 
-          # --- ScreenSpaceEffect ---
           path = Path("Rendering/GfxRender/ScreenSpaceEffect.cpp")
           text = path.read_text()
           old = "const float textureSize[] = { fbWidth, fbHeight, 1 / (float)fbWidth, 1 / (float)fbHeight };"
           new = "const float textureSize[] = { static_cast<float>(fbWidth), static_cast<float>(fbHeight), 1 / (float)fbWidth, 1 / (float)fbHeight };"
-          if old not in text:
-              if "static_cast<float>(fbWidth)" not in text:
-                  raise SystemExit("ScreenSpaceEffect: expected textureSize pattern not found")
-          else:
+          if old in text:
               text = text.replace(old, new, 1)
               path.write_text(text)
+          elif "static_cast<float>(fbWidth)" not in text:
+              raise SystemExit("ScreenSpaceEffect: expected textureSize pattern not found")
           print("ScreenSpaceEffect.cpp patched")
 
-          # --- FastCluster ---
           path = Path("Rendering/GfxRender/FastCluster.cpp")
           text = path.read_text()
           old = "BatchInstance bi = {part, decal, batch.bones.size() - 1, material.uvOffsetScale, resources};"
           new = "BatchInstance bi = {part, decal, static_cast<unsigned int>(batch.bones.size() - 1), material.uvOffsetScale, resources};"
-          if old not in text:
-              if "static_cast<unsigned int>(batch.bones.size() - 1)" not in text:
-                  raise SystemExit("FastCluster: expected BatchInstance pattern not found")
-          else:
+          if old in text:
               text = text.replace(old, new, 1)
               path.write_text(text)
+          elif "static_cast<unsigned int>(batch.bones.size() - 1)" not in text:
+              raise SystemExit("FastCluster: expected BatchInstance pattern not found")
           print("FastCluster.cpp patched")
 
-          # --- libpng pngconf.h (bundled under G3D) ---
-          # Old libpng 1.2 treats TARGET_OS_MAC as classic Mac OS and includes
-          # <fp.h>, which does not exist on modern iOS SDKs. iOS also defines
-          # TARGET_OS_MAC, so undef MACOS on iPhone and fall back to <math.h>.
+          # libpng 1.2 pngconf.h: TARGET_OS_MAC is true on iOS and pulls in classic Mac <fp.h>
           path = Path("Rendering/g3d/include/png/pngconf.h")
           text = path.read_text()
-          marker = "/* enough people need this for various reasons to include it here */"
-          inject = """/* iOS/modern Apple: do not treat as classic Mac OS (avoids missing <fp.h>) */
-#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
-#  undef MACOS
-#endif
-
-"""
-          if "TARGET_OS_IPHONE" in text and "#  undef MACOS" in text:
-              print("pngconf.h already patched for iOS")
-          elif marker in text:
-              text = text.replace(marker, inject + marker, 1)
+          if "#include <fp.h>" in text:
+              text = text.replace("#include <fp.h>", "#include <math.h>", 1)
               path.write_text(text)
-              print("pngconf.h patched (undef MACOS on iOS)")
+              print("pngconf.h patched: fp.h -> math.h")
+          elif "#include <math.h>" in text:
+              print("pngconf.h already uses math.h")
           else:
-              # Fallback: replace fp.h include with math.h
-              old_fp = "#      include <fp.h>"
-              new_fp = "#      include <math.h>"
-              if old_fp in text:
-                  text = text.replace(old_fp, new_fp, 1)
-                  path.write_text(text)
-                  print("pngconf.h patched (fp.h -> math.h)")
-              else:
-                  raise SystemExit("pngconf.h: could not locate MACOS/fp.h site to patch")
+              raise SystemExit("pngconf.h: neither fp.h nor math.h include found")
           PY
 
           echo "=== Patch verification ==="
           grep -n "textFits && !\*textFits" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
-          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
           grep -n "static_cast<float>(fbWidth)" Rendering/GfxRender/ScreenSpaceEffect.cpp || true
           grep -n "static_cast<unsigned int>(batch.bones.size" Rendering/GfxRender/FastCluster.cpp || true
-          grep -n "TARGET_OS_IPHONE\|fp.h\|math.h" Rendering/g3d/include/png/pngconf.h | head -20 || true
+          grep -n "fp.h\|math.h" Rendering/g3d/include/png/pngconf.h | head -10 || true
       - name: Prepare Boost 1.55.0 headers
         shell: bash
         run: |
@@ -189,11 +160,6 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # Diagnostic flags for modern Xcode vs 2016-era sources:
-          # - libc++ + deployment target 12
-          # - silence Boost/unary_function deprecations
-          # - silence C++11 narrowing (size_t/unsigned long -> unsigned/float)
-          #   which is pervasive in this codebase on 64-bit
           xcodebuild \
             -project iOS/RobloxMobile.xcodeproj \
             -target Roblox \
