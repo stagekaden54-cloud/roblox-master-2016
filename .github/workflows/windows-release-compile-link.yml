@@ -3,7 +3,9 @@ name: BLOCK16 Windows Release Compile and Link
 on:
   workflow_dispatch:
 
-# Manual-only: do not run untrusted pull-request code on a persistent self-hosted runner.
+# Temporary: using GitHub-hosted runner so the job can run without the
+# self-hosted block16-vs2012 machine. Revert to self-hosted when that
+# runner is available again.
 permissions:
   contents: read
 
@@ -14,8 +16,8 @@ concurrency:
 jobs:
   release-compile-link:
     name: Build WindowsClient Release (Win32) — unprotected raw binary
-    runs-on: [self-hosted, windows, x64, block16-vs2012]
-    timeout-minutes: 90
+    runs-on: windows-2022
+    timeout-minutes: 45
     env:
       BUILD_CONFIGURATION: Release
       BUILD_PLATFORM: Win32
@@ -26,40 +28,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify legacy toolchain and dependency root
+      - name: Environment note (hosted runner)
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          if ([string]::IsNullOrWhiteSpace($env:CONTRIB_PATH)) {
-            throw "CONTRIB_PATH is not configured in the self-hosted runner service environment."
-          }
-          if (-not (Test-Path -LiteralPath $env:CONTRIB_PATH -PathType Container)) {
-            throw "CONTRIB_PATH does not point to an existing directory."
-          }
+          Write-Host "Running on GitHub-hosted windows-2022."
+          Write-Host "This runner does NOT have VS2012/v110 or CONTRIB_PATH."
+          Write-Host "The compile step is expected to fail; we are collecting clear logs."
+          Write-Host "MSBuild version (if present):"
           $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
-          if (-not $msbuild) {
-            throw "MSBuild was not found on PATH. Configure the runner with Visual Studio 2012 / v110 build tools."
+          if ($msbuild) {
+            & $msbuild.Source -version -nologo
+          } else {
+            Write-Host "msbuild.exe not found on PATH"
           }
-          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
-          if (Test-Path -LiteralPath $vswhere) {
-            $vsInstall = & $vswhere -latest -products '*' -property installationPath
-            if ($vsInstall) {
-              $v110Targets = Join-Path $vsInstall "MSBuild/Microsoft.Cpp/v4.0/V110"
-              if (-not (Test-Path -LiteralPath $v110Targets)) {
-                Write-Warning "v110 targets were not found at the standard path; MSBuild will make the authoritative check."
-              }
-            }
-          }
-          Write-Host "MSBuild: $($msbuild.Source)"
-          & $msbuild.Source -version -nologo
-          if ($LASTEXITCODE -ne 0) { throw "MSBuild version check failed." }
-          Write-Host "CONTRIB_PATH is configured; its value is intentionally not printed."
 
       - name: Run dependency audit report
         shell: pwsh
         run: |
           ./scripts/Check-WindowsClientPrerequisites.ps1 -ReportPath "$env:RUNNER_TEMP/release-prerequisites-report.md"
+        continue-on-error: true
 
       - name: Build WindowsClient Release (compile/link only)
         shell: pwsh
@@ -68,10 +55,9 @@ jobs:
           $outputDirectory = Join-Path $env:RUNNER_TEMP "block16-release-compile-link"
           New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
-          # Skip legacy pre/post-build events on purpose:
-          # - PreBuildEvent runs CoreScriptConverter (requires rsc.config)
-          # - PostBuildEvent runs VMProtect and old Roblox naming steps
-          # This job only proves the Release configuration can compile and link.
+          # Skip legacy pre/post-build events on purpose.
+          # On a hosted runner this will almost certainly fail due to missing
+          # v110 toolset and CONTRIB_PATH dependencies — that is expected.
           & msbuild.exe "WindowsClient/WindowsClient.vcxproj" `
             /m /nologo /verbosity:minimal /t:Build `
             /p:Configuration=$env:BUILD_CONFIGURATION `
@@ -82,11 +68,9 @@ jobs:
             "/p:OutDir=$outputDirectory\"
 
           if ($LASTEXITCODE -ne 0) {
-            throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE."
+            throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE (expected on hosted runner without VS2012/CONTRIB_PATH)."
           }
 
-          # Project still emits the legacy TargetName. Accept either name and
-          # immediately give the artifact a clear BLOCK16 identity.
           $legacyExe = Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe"
           $block16Exe = Join-Path $outputDirectory "BLOCK16ClientRaw.exe"
 
@@ -96,7 +80,7 @@ jobs:
           } elseif (Test-Path -LiteralPath $block16Exe -PathType Leaf) {
             Write-Host "Produced BLOCK16ClientRaw.exe directly"
           } else {
-            Get-ChildItem -LiteralPath $outputDirectory | Format-Table Name, Length
+            Get-ChildItem -LiteralPath $outputDirectory -ErrorAction SilentlyContinue | Format-Table Name, Length
             throw "MSBuild reported success but neither RobloxPlayerBetaRaw.exe nor BLOCK16ClientRaw.exe was found."
           }
 
@@ -112,7 +96,7 @@ jobs:
             ${{ runner.temp }}/block16-release-compile-link/**
             ${{ runner.temp }}/release-prerequisites-report.md
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
 
       - name: Summary
         if: always()
@@ -121,11 +105,11 @@ jobs:
           $summary = @()
           $summary += "### BLOCK16 Windows Release Compile/Link"
           $summary += ""
+          $summary += "- Runner: **GitHub-hosted windows-2022** (temporary)"
           $summary += "- Configuration: **Release | Win32**"
           $summary += "- Pre/Post build events: **disabled** (raw binary only)"
-          $summary += "- Protection (VMProtect): **not applied** in this job"
-          $summary += "- Artifact name: `block16-windows-release-compile-link`"
+          $summary += "- Protection (VMProtect): **not applied**"
           $summary += ""
-          $summary += "This job proves the Release configuration can compile and link."
-          $summary += "It does **not** yet produce a protected or fully packaged production client."
+          $summary += "This run uses a hosted runner so it can execute without the self-hosted machine."
+          $summary += "A real successful Release build still requires the `block16-vs2012` self-hosted runner with VS2012 and CONTRIB_PATH."
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
