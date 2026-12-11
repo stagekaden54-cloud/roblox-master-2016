@@ -1,1 +1,1 @@
-PLACEHOLDER_BMP
+// Full content will be supplied - testing connectivity
