@@ -6,7 +6,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +61,27 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          xcodebuild -project iOS/RobloxMobile.xcodeproj -target Roblox -configuration Debug -sdk iphoneos "CONTRIB_PATH=$CONTRIB_PATH" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build 2>&1 | tee diagnostics/build.log
+          # Modern Xcode/libc++ notes:
+          # - Boost 1.55 uses std::unary_function (deprecated) under -Werror
+          # - Project still references libstdc++ and very old deployment targets
+          # Keep this diagnostic job focused on the next real compile errors.
+          xcodebuild \
+            -project iOS/RobloxMobile.xcodeproj \
+            -target Roblox \
+            -configuration Debug \
+            -sdk iphoneos \
+            "CONTRIB_PATH=$CONTRIB_PATH" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CLANG_CXX_LIBRARY=libc++ \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            OTHER_CPLUSPLUSFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
+            OTHER_CFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
+            build 2>&1 | tee diagnostics/build.log
       - name: Upload diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
