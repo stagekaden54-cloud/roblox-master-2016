@@ -33,22 +33,24 @@ jobs:
             echo '=== Dependency inventory ==='
             find fmod/iOS -maxdepth 1 -type f -print
           } 2>&1 | tee diagnostics/environment.log
-      - name: Restore and patch Typesetter sources for modern Clang
+      - name: Restore and patch sources for modern Clang
         shell: bash
         run: |
           set -euo pipefail
-          # Files were corrupted by prior partial uploads. Restore clean originals
-          # from the bulk-import commit that actually contains them, then apply:
+          # Typesetter files were corrupted by prior partial uploads. Restore
+          # clean originals from the bulk-import commit, then apply Clang fixes:
           # 1) bool* textFits must be null-checked and dereferenced
           # 2) int line length must be cast to size_t (C++11 narrowing)
+          # 3) ScreenSpaceEffect: unsigned fbWidth/Height -> float needs cast
           ORIG=951edadbf4b3176c1dfbceb676eadd7aea0cef10
           echo "Restoring Typesetter sources from $ORIG"
           git show "$ORIG:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
           git show "$ORIG:Rendering/GfxRender/TypesetterBitmap.cpp" > Rendering/GfxRender/TypesetterBitmap.cpp
 
-          # Dynamic: pointer comparison -> null-check + dereference
           python3 - <<'PY'
           from pathlib import Path
+
+          # --- TypesetterDynamic ---
           path = Path("Rendering/GfxRender/TypesetterDynamic.cpp")
           text = path.read_text()
           old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
@@ -66,11 +68,8 @@ jobs:
               raise SystemExit("Dynamic: expected GlyphLine pattern not found")
           path.write_text(text)
           print("TypesetterDynamic.cpp patched")
-          PY
 
-          # Bitmap: same textFits fix
-          python3 - <<'PY'
-          from pathlib import Path
+          # --- TypesetterBitmap ---
           path = Path("Rendering/GfxRender/TypesetterBitmap.cpp")
           text = path.read_text()
           old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
@@ -86,14 +85,26 @@ jobs:
               text = text.replace(old2, new2, 1)
           path.write_text(text)
           print("TypesetterBitmap.cpp patched")
+
+          # --- ScreenSpaceEffect ---
+          path = Path("Rendering/GfxRender/ScreenSpaceEffect.cpp")
+          text = path.read_text()
+          old = "const float textureSize[] = { fbWidth, fbHeight, 1 / (float)fbWidth, 1 / (float)fbHeight };"
+          new = "const float textureSize[] = { static_cast<float>(fbWidth), static_cast<float>(fbHeight), 1 / (float)fbWidth, 1 / (float)fbHeight };"
+          if old not in text:
+              if "static_cast<float>(fbWidth)" not in text:
+                  raise SystemExit("ScreenSpaceEffect: expected textureSize pattern not found")
+          else:
+              text = text.replace(old, new, 1)
+              path.write_text(text)
+          print("ScreenSpaceEffect.cpp patched")
           PY
 
-          echo "=== Patched measure() blocks ==="
-          grep -n "textFits" Rendering/GfxRender/TypesetterDynamic.cpp | head -5
-          grep -n "textFits" Rendering/GfxRender/TypesetterBitmap.cpp | head -5
-          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp || true
-          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterBitmap.cpp || true
-          wc -l Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp
+          echo "=== Patch verification ==="
+          grep -n "textFits && !\*textFits" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
+          grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp || true
+          grep -n "static_cast<float>(fbWidth)" Rendering/GfxRender/ScreenSpaceEffect.cpp || true
+          wc -l Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp Rendering/GfxRender/ScreenSpaceEffect.cpp
       - name: Prepare Boost 1.55.0 headers
         shell: bash
         run: |
