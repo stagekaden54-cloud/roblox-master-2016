@@ -38,13 +38,13 @@ jobs:
         run: |
           set -euo pipefail
           # Files were corrupted by prior partial uploads. Restore clean originals
-          # from the repository's first commit, then apply the two required fixes:
+          # from the bulk-import commit that actually contains them, then apply:
           # 1) bool* textFits must be null-checked and dereferenced
           # 2) int line length must be cast to size_t (C++11 narrowing)
-          FIRST=$(git rev-list --max-parents=0 HEAD)
-          echo "Restoring Typesetter sources from $FIRST"
-          git show "$FIRST:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
-          git show "$FIRST:Rendering/GfxRender/TypesetterBitmap.cpp" > Rendering/GfxRender/TypesetterBitmap.cpp
+          ORIG=951edadbf4b3176c1dfbceb676eadd7aea0cef10
+          echo "Restoring Typesetter sources from $ORIG"
+          git show "$ORIG:Rendering/GfxRender/TypesetterDynamic.cpp" > Rendering/GfxRender/TypesetterDynamic.cpp
+          git show "$ORIG:Rendering/GfxRender/TypesetterBitmap.cpp" > Rendering/GfxRender/TypesetterBitmap.cpp
 
           # Dynamic: pointer comparison -> null-check + dereference
           python3 - <<'PY'
@@ -54,12 +54,10 @@ jobs:
           old = "if (DFFlag::TextScaleDontWrapInWords && textFits == false)"
           new = "if (DFFlag::TextScaleDontWrapInWords && textFits && !*textFits)"
           if old not in text:
-              # already fixed or different form
               if "textFits && !*textFits" not in text:
                   raise SystemExit("Dynamic: expected textFits pattern not found")
           else:
               text = text.replace(old, new, 1)
-          # size_t narrowing in GlyphLine initializer
           old2 = "GlyphLine line = {stringUnicode.data() + lineStart, lineEnd - lineStart, yoffset, width};"
           new2 = "GlyphLine line = {stringUnicode.data() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
           if old2 in text:
@@ -82,7 +80,6 @@ jobs:
                   raise SystemExit("Bitmap: expected textFits pattern not found")
           else:
               text = text.replace(old, new, 1)
-          # Bitmap pushLine also uses int length; cast for consistency
           old2 = "GlyphLine line = {s.c_str() + lineStart, lineEnd - lineStart, yoffset, width};"
           new2 = "GlyphLine line = {s.c_str() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};"
           if old2 in text:
@@ -96,6 +93,7 @@ jobs:
           grep -n "textFits" Rendering/GfxRender/TypesetterBitmap.cpp | head -5
           grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterDynamic.cpp || true
           grep -n "static_cast<size_t>" Rendering/GfxRender/TypesetterBitmap.cpp || true
+          wc -l Rendering/GfxRender/TypesetterDynamic.cpp Rendering/GfxRender/TypesetterBitmap.cpp
       - name: Prepare Boost 1.55.0 headers
         shell: bash
         run: |
