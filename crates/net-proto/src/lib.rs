@@ -131,9 +131,7 @@ impl Session {
             Err(err) => {
                 self.push(
                     Some(from),
-                    ServerMessage::JoinRejected {
-                        reason: err.into(),
-                    },
+                    ServerMessage::JoinRejected { reason: err.into() },
                 );
                 return;
             }
@@ -142,9 +140,7 @@ impl Session {
         if let Err(err) = self.players.insert(player) {
             self.push(
                 Some(from),
-                ServerMessage::JoinRejected {
-                    reason: err.into(),
-                },
+                ServerMessage::JoinRejected { reason: err.into() },
             );
             return;
         }
@@ -155,11 +151,7 @@ impl Session {
     fn handle_request_character(&mut self, from: PlayerId) {
         match self.players.spawn_character(&mut self.world, from) {
             Ok(entity) => {
-                let transform = self
-                    .world
-                    .transform(entity)
-                    .copied()
-                    .unwrap_or_default();
+                let transform = self.world.transform(entity).copied().unwrap_or_default();
                 self.push(
                     None,
                     ServerMessage::CharacterSpawned {
@@ -188,10 +180,7 @@ impl Session {
         };
 
         if self.world.set_transform(entity, transform) {
-            self.push(
-                None,
-                ServerMessage::TransformUpdated { entity, transform },
-            );
+            self.push(None, ServerMessage::TransformUpdated { entity, transform });
         }
     }
 
@@ -230,9 +219,7 @@ impl ClientView {
             }
             ServerMessage::JoinRejected { .. } => {}
             ServerMessage::CharacterSpawned {
-                entity,
-                transform,
-                ..
+                entity, transform, ..
             } => {
                 self.parts
                     .insert(*entity, ("character".to_string(), *transform));
@@ -287,9 +274,7 @@ mod tests {
         let moved = Transform::new([3.0, 0.0, 1.0], [0.0; 3], [1.0; 3]);
         session.handle(
             player,
-            ClientMessage::SetCharacterTransform {
-                transform: moved,
-            },
+            ClientMessage::SetCharacterTransform { transform: moved },
         );
         assert_eq!(session.world().transform(entity), Some(&moved));
 
