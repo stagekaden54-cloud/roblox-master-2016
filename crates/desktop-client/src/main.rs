@@ -90,10 +90,7 @@ fn main() {
     // Move local character a few steps
     for step in 0..5 {
         let transform = Transform::new([step as f32 * 2.0, 0.0, 0.0], [0.0; 3], [1.0; 3]);
-        session.handle(
-            local,
-            ClientMessage::SetCharacterTransform { transform },
-        );
+        session.handle(local, ClientMessage::SetCharacterTransform { transform });
         apply_outbound(&mut session, &mut view, local);
         println!("After move step {step}:");
         ascii_render(&view);
