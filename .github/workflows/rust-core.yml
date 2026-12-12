@@ -10,6 +10,7 @@ on:
       - "crates/engine-core/**"
       - "crates/player-system/**"
       - "crates/net-proto/**"
+      - "crates/desktop-client/**"
       - ".github/workflows/rust-core.yml"
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - "crates/engine-core/**"
       - "crates/player-system/**"
       - "crates/net-proto/**"
+      - "crates/desktop-client/**"
       - ".github/workflows/rust-core.yml"
 
 permissions:
