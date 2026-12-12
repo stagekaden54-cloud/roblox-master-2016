@@ -294,10 +294,8 @@ fn upload_tex(
             depth_or_array_layers: 1,
         },
     );
-    (
-        tex,
-        tex.create_view(&wgpu::TextureViewDescriptor::default()),
-    )
+    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+    (tex, view)
 }
 
 fn upload_mesh(
