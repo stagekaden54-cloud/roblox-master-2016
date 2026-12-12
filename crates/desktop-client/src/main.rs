@@ -126,7 +126,9 @@ fn find_sky_dir() -> Option<PathBuf> {
         PathBuf::from("../content/sky"),
         PathBuf::from("../../content/sky"),
     ];
-    candidates.into_iter().find(|p| p.join("null_plainsky512_ft.jpg").is_file())
+    candidates
+        .into_iter()
+        .find(|p| p.join("null_plainsky512_ft.jpg").is_file())
 }
 
 /// Face order for wgpu cube maps: +X, -X, +Y, -Y, +Z, -Z.
@@ -178,11 +180,7 @@ fn procedural_sky_faces(size: u32) -> Vec<image::RgbaImage> {
                 let r = (0.45 + 0.35 * (1.0 - t)) * 255.0;
                 let g = (0.60 + 0.25 * (1.0 - t * 0.5)) * 255.0;
                 let b = (0.85 + 0.10 * t) * 255.0;
-                img.put_pixel(
-                    x,
-                    y,
-                    image::Rgba([r as u8, g as u8, b as u8, 255]),
-                );
+                img.put_pixel(x, y, image::Rgba([r as u8, g as u8, b as u8, 255]));
             }
         }
         faces.push(img);
@@ -537,44 +535,36 @@ fn run_windowed() {
     let mut renderer = pollster::block_on(SkyRenderer::new(window.clone()));
 
     event_loop
-        .run(move |event, elwt| {
-            match event {
-                Event::WindowEvent { event, .. } => match event {
-                    WindowEvent::CloseRequested => elwt.exit(),
-                    WindowEvent::Resized(size) => renderer.resize(size),
-                    WindowEvent::KeyboardInput {
-                        event:
-                            KeyEvent {
-                                physical_key: PhysicalKey::Code(code),
-                                state: winit::event::ElementState::Pressed,
-                                ..
-                            },
-                        ..
-                    } => match code {
-                        KeyCode::Escape => elwt.exit(),
-                        KeyCode::ArrowLeft => renderer.yaw += 0.05,
-                        KeyCode::ArrowRight => renderer.yaw -= 0.05,
-                        KeyCode::ArrowUp => {
-                            renderer.pitch = (renderer.pitch + 0.04).clamp(-1.4, 1.4)
-                        }
-                        KeyCode::ArrowDown => {
-                            renderer.pitch = (renderer.pitch - 0.04).clamp(-1.4, 1.4)
-                        }
-                        _ => {}
-                    },
-                    WindowEvent::RedrawRequested => {
-                        match renderer.render() {
-                            Ok(()) => {}
-                            Err(wgpu::SurfaceError::Lost) => renderer.resize(renderer.size),
-                            Err(wgpu::SurfaceError::OutOfMemory) => elwt.exit(),
-                            Err(e) => log::error!("render error: {e:?}"),
-                        }
-                    }
+        .run(move |event, elwt| match event {
+            Event::WindowEvent { event, .. } => match event {
+                WindowEvent::CloseRequested => elwt.exit(),
+                WindowEvent::Resized(size) => renderer.resize(size),
+                WindowEvent::KeyboardInput {
+                    event:
+                        KeyEvent {
+                            physical_key: PhysicalKey::Code(code),
+                            state: winit::event::ElementState::Pressed,
+                            ..
+                        },
+                    ..
+                } => match code {
+                    KeyCode::Escape => elwt.exit(),
+                    KeyCode::ArrowLeft => renderer.yaw += 0.05,
+                    KeyCode::ArrowRight => renderer.yaw -= 0.05,
+                    KeyCode::ArrowUp => renderer.pitch = (renderer.pitch + 0.04).clamp(-1.4, 1.4),
+                    KeyCode::ArrowDown => renderer.pitch = (renderer.pitch - 0.04).clamp(-1.4, 1.4),
                     _ => {}
                 },
-                Event::AboutToWait => window.request_redraw(),
+                WindowEvent::RedrawRequested => match renderer.render() {
+                    Ok(()) => {}
+                    Err(wgpu::SurfaceError::Lost) => renderer.resize(renderer.size),
+                    Err(wgpu::SurfaceError::OutOfMemory) => elwt.exit(),
+                    Err(e) => log::error!("render error: {e:?}"),
+                },
                 _ => {}
-            }
+            },
+            Event::AboutToWait => window.request_redraw(),
+            _ => {}
         })
         .expect("event loop run");
 }
@@ -603,7 +593,11 @@ fn run_headless() {
     session.handle(local, ClientMessage::RequestCharacter);
     apply_outbound(&mut session, &mut view, local);
 
-    println!("local_player={:?} parts={}", view.local_player, view.parts.len());
+    println!(
+        "local_player={:?} parts={}",
+        view.local_player,
+        view.parts.len()
+    );
     for (entity, (label, transform)) in &view.parts {
         println!(
             "  E{} '{}' at [{:.1}, {:.1}, {:.1}]",
