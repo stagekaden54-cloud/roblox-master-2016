@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Headless loopback client that drives Session and prints a simple world view"
+description = "Desktop Studworks client with skybox and loopback session view"
 
 [[bin]]
 name = "desktop-client"
@@ -14,6 +14,14 @@ path = "src/main.rs"
 studworks-engine-core = { path = "../engine-core" }
 studworks-player-system = { path = "../player-system" }
 studworks-net-proto = { path = "../net-proto" }
+winit = { version = "0.29", default-features = true }
+wgpu = "0.19"
+pollster = "0.3"
+bytemuck = { version = "1.14", features = ["derive"] }
+glam = "0.27"
+image = { version = "0.24", default-features = false, features = ["jpeg", "png"] }
+env_logger = "0.11"
+log = "0.4"
 
 [lints]
 workspace = true
