@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use studworks_engine_core::{Entity, Part, Transform, World};
+use studworks_engine_core::{Entity, Transform, World};
 use studworks_player_system::{Player, PlayerDirectory, PlayerError, PlayerId};
 
 /// Messages sent from a client toward the authoritative session.
@@ -240,6 +240,7 @@ impl ClientView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use studworks_engine_core::Part;
 
     fn id(value: u64) -> PlayerId {
         PlayerId::new(value).unwrap()
@@ -259,7 +260,12 @@ mod tests {
         );
         session.handle(player, ClientMessage::RequestCharacter);
 
+        let mut view = ClientView::default();
         let outbound = session.drain_outbound();
+        for (_, message) in &outbound {
+            view.apply(message);
+        }
+
         assert!(outbound.iter().any(|(_, msg)| matches!(
             msg,
             ServerMessage::JoinAccepted { player_id } if *player_id == player
@@ -270,6 +276,7 @@ mod tests {
         });
         let entity = entity.expect("character should spawn");
         assert!(session.world().contains(entity));
+        assert!(view.parts.contains_key(&entity));
 
         let moved = Transform::new([3.0, 0.0, 1.0], [0.0; 3], [1.0; 3]);
         session.handle(
@@ -278,7 +285,6 @@ mod tests {
         );
         assert_eq!(session.world().transform(entity), Some(&moved));
 
-        let mut view = ClientView::default();
         for (_, message) in session.drain_outbound() {
             view.apply(&message);
         }
