@@ -321,7 +321,10 @@ mod tests {
 
         assert_eq!(directory.get(id).unwrap().character(), Some(entity));
         assert_eq!(world.part_count(), 1);
-        assert_eq!(world.part(entity).map(Part::name), Some("Spawner_Character"));
+        assert_eq!(
+            world.part(entity).map(Part::name),
+            Some("Spawner_Character")
+        );
     }
 
     #[test]
