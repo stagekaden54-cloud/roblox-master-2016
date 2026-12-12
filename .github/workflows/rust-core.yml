@@ -1,0 +1,47 @@
+name: Rust Engine Core
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - studworks-rust-rewrite
+    paths:
+      - "Cargo.toml"
+      - "crates/engine-core/**"
+      - "crates/player-system/**"
+      - "crates/net-proto/**"
+      - "crates/desktop-client/**"
+      - ".github/workflows/rust-core.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "crates/engine-core/**"
+      - "crates/player-system/**"
+      - "crates/net-proto/**"
+      - "crates/desktop-client/**"
+      - ".github/workflows/rust-core.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  engine-core:
+    name: Format, test, and lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run tests
+        run: cargo test --workspace --all-targets
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings

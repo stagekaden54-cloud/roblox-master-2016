@@ -1,0 +1,19 @@
+[package]
+name = "studworks-desktop-client"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Headless loopback client that drives Session and prints a simple world view"
+
+[[bin]]
+name = "desktop-client"
+path = "src/main.rs"
+
+[dependencies]
+studworks-engine-core = { path = "../engine-core" }
+studworks-player-system = { path = "../player-system" }
+studworks-net-proto = { path = "../net-proto" }
+
+[lints]
+workspace = true
