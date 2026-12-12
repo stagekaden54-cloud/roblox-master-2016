@@ -1,6 +1,6 @@
 //! Studworks desktop client: sky, grass, R6 avatar, HUD, SFX.
 //! Run from repo root so `content/` resolves.
-//! Close the window or press Esc to quit.
+//! Arrow keys look around. Esc or close window to quit.
 
 mod mesh;
 mod hud;
@@ -1003,7 +1003,7 @@ fn run_windowed() {
             .expect("window"),
     );
     let mut app = pollster::block_on(App::new(window.clone()));
-    log::info!("Studworks desktop client running");
+    log::info!("arrow keys look | Esc quit");
     el.run(move |event, elwt| match event {
         Event::WindowEvent { event, .. } => match event {
             WindowEvent::CloseRequested => elwt.exit(),
@@ -1011,12 +1011,19 @@ fn run_windowed() {
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
-                        physical_key: PhysicalKey::Code(KeyCode::Escape),
+                        physical_key: PhysicalKey::Code(code),
                         state: winit::event::ElementState::Pressed,
                         ..
                     },
                 ..
-            } => elwt.exit(),
+            } => match code {
+                KeyCode::Escape => elwt.exit(),
+                KeyCode::ArrowLeft => app.yaw += 0.05,
+                KeyCode::ArrowRight => app.yaw -= 0.05,
+                KeyCode::ArrowUp => app.pitch = (app.pitch + 0.04).clamp(-1.4, 1.4),
+                KeyCode::ArrowDown => app.pitch = (app.pitch - 0.04).clamp(-1.4, 1.4),
+                _ => {}
+            },
             WindowEvent::RedrawRequested => match app.render() {
                 Ok(()) => {}
                 Err(wgpu::SurfaceError::Lost) => app.resize(app.size),
