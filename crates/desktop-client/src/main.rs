@@ -832,7 +832,9 @@ impl App {
                 match load_mesh_file(&path) {
                     Ok(m) => {
                         log::info!("loaded {name}: {}v {}i", m.vertices.len(), m.indices.len());
-                        avatar.push(upload_mesh(&device, &queue, &lit_bgl, &m, color, model, name));
+                        avatar.push(upload_mesh(
+                            &device, &queue, &lit_bgl, &m, color, model, name,
+                        ));
                     }
                     Err(e) => log::warn!("{e}"),
                 }
