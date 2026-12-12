@@ -9,12 +9,14 @@ on:
       - "Cargo.toml"
       - "crates/engine-core/**"
       - "crates/player-system/**"
+      - "crates/net-proto/**"
       - ".github/workflows/rust-core.yml"
   pull_request:
     paths:
       - "Cargo.toml"
       - "crates/engine-core/**"
       - "crates/player-system/**"
+      - "crates/net-proto/**"
       - ".github/workflows/rust-core.yml"
 
 permissions:
