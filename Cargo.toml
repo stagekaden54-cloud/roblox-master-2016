@@ -3,6 +3,7 @@ members = [
     "crates/engine-core",
     "crates/player-system",
     "crates/net-proto",
+    "crates/desktop-client",
 ]
 resolver = "2"
 
