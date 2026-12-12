@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Desktop Studworks client with skybox and loopback session view"
+description = "Desktop Studworks client with skybox, ground, and loopback session view"
 
 [[bin]]
 name = "desktop-client"
@@ -22,6 +22,7 @@ glam = "0.27"
 image = { version = "0.24", default-features = false, features = ["jpeg", "png"] }
 env_logger = "0.11"
 log = "0.4"
+rodio = { version = "0.19", default-features = false, features = ["playback", "symphonia-mp3"] }
 
 [lints]
 workspace = true
