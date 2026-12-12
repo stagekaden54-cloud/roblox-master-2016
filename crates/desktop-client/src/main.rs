@@ -1,13 +1,21 @@
-//! Studworks desktop client with a visible skybox.
+//! Studworks desktop client with day/night skybox.
 //!
-//! Loads the six `content/sky/null_plainsky512_*.jpg` faces when present
-//! (repo root or cwd). If they are missing, builds a simple procedural
-//! gradient cubemap so the sky is never empty.
+//! Loads `content/sky/null_plainsky512_*.jpg` as a cubemap (procedural fallback).
+//! Time of day tints the sky and drives sun/moon billboards from sun.jpg / moon.jpg.
 //!
-//! Pass `--headless` to run the old loopback session demo without a window.
+//! Controls:
+//!   Arrow keys  — look around
+//!   N           — jump to night
+//!   M           — jump to midday
+//!   [ / ]       — scrub time of day
+//!   Space       — pause / resume auto cycle
+//!   Escape      — quit
+//!
+//! Pass `--headless` for the loopback session demo without a window.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
@@ -25,6 +33,7 @@ use winit::{
 const SKY_WGSL: &str = r#"
 struct Uniforms {
     view_proj: mat4x4<f32>,
+    tint: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -39,9 +48,7 @@ struct VertexOutput {
 @vertex
 fn vs_main(@location(0) position: vec3<f32>) -> VertexOutput {
     var out: VertexOutput;
-    // Skybox is centered on the camera; only rotation from view_proj matters.
     var clip = uniforms.view_proj * vec4<f32>(position, 1.0);
-    // Force depth to far plane so the sky is behind all opaque geometry.
     out.clip_position = vec4<f32>(clip.xy, clip.w, clip.w);
     out.direction = position;
     return out;
@@ -49,14 +56,53 @@ fn vs_main(@location(0) position: vec3<f32>) -> VertexOutput {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(sky_texture, sky_sampler, normalize(in.direction));
+    let base = textureSample(sky_texture, sky_sampler, normalize(in.direction));
+    return vec4<f32>(base.rgb * uniforms.tint.rgb, 1.0);
 }
 "#;
 
-/// Unit cube positions used as skybox directions (36 verts, 12 triangles).
+const BILLBOARD_WGSL: &str = r#"
+struct Uniforms {
+    view_proj: mat4x4<f32>,
+    color_mul: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(0) @binding(1) var sprite_texture: texture_2d<f32>;
+@group(0) @binding(2) var sprite_sampler: sampler;
+
+struct VertexInput {
+    @location(0) position: vec3<f32>,
+    @location(1) uv: vec2<f32>,
+};
+
+struct VertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(in: VertexInput) -> VertexOutput {
+    var out: VertexOutput;
+    var clip = uniforms.view_proj * vec4<f32>(in.position, 1.0);
+    out.clip_position = vec4<f32>(clip.xy, clip.w * 0.999, clip.w);
+    out.uv = in.uv;
+    return out;
+}
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    let sample = textureSample(sprite_texture, sprite_sampler, in.uv);
+    let alpha = max(sample.a, max(sample.r, max(sample.g, sample.b)));
+    if (alpha < 0.05) {
+        discard;
+    }
+    return vec4<f32>(sample.rgb * uniforms.color_mul.rgb, alpha * uniforms.color_mul.a);
+}
+"#;
+
 fn skybox_vertices() -> Vec<[f32; 3]> {
     let faces: [[[f32; 3]; 6]; 6] = [
-        // +X
         [
             [1.0, -1.0, -1.0],
             [1.0, -1.0, 1.0],
@@ -65,7 +111,6 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
             [1.0, 1.0, 1.0],
             [1.0, 1.0, -1.0],
         ],
-        // -X
         [
             [-1.0, -1.0, 1.0],
             [-1.0, -1.0, -1.0],
@@ -74,7 +119,6 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
             [-1.0, 1.0, -1.0],
             [-1.0, 1.0, 1.0],
         ],
-        // +Y
         [
             [-1.0, 1.0, -1.0],
             [1.0, 1.0, -1.0],
@@ -83,7 +127,6 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
             [1.0, 1.0, 1.0],
             [-1.0, 1.0, 1.0],
         ],
-        // -Y
         [
             [-1.0, -1.0, 1.0],
             [1.0, -1.0, 1.0],
@@ -92,7 +135,6 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
             [1.0, -1.0, -1.0],
             [-1.0, -1.0, -1.0],
         ],
-        // +Z
         [
             [1.0, -1.0, 1.0],
             [-1.0, -1.0, 1.0],
@@ -101,7 +143,6 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
             [-1.0, 1.0, 1.0],
             [1.0, 1.0, 1.0],
         ],
-        // -Z
         [
             [-1.0, -1.0, -1.0],
             [1.0, -1.0, -1.0],
@@ -114,10 +155,41 @@ fn skybox_vertices() -> Vec<[f32; 3]> {
     faces.into_iter().flatten().collect()
 }
 
+/// Unit quad in XY plane, centered, with UVs.
+fn billboard_quad() -> Vec<BillboardVertex> {
+    let verts = [
+        ([-0.5, -0.5, 0.0], [0.0, 1.0]),
+        ([0.5, -0.5, 0.0], [1.0, 1.0]),
+        ([0.5, 0.5, 0.0], [1.0, 0.0]),
+        ([-0.5, -0.5, 0.0], [0.0, 1.0]),
+        ([0.5, 0.5, 0.0], [1.0, 0.0]),
+        ([-0.5, 0.5, 0.0], [0.0, 0.0]),
+    ];
+    verts
+        .into_iter()
+        .map(|(position, uv)| BillboardVertex { position, uv })
+        .collect()
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct Uniforms {
+struct BillboardVertex {
+    position: [f32; 3],
+    uv: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SkyUniforms {
     view_proj: [[f32; 4]; 4],
+    tint: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BillboardUniforms {
+    view_proj: [[f32; 4]; 4],
+    color_mul: [f32; 4],
 }
 
 fn find_sky_dir() -> Option<PathBuf> {
@@ -131,15 +203,14 @@ fn find_sky_dir() -> Option<PathBuf> {
         .find(|p| p.join("null_plainsky512_ft.jpg").is_file())
 }
 
-/// Face order for wgpu cube maps: +X, -X, +Y, -Y, +Z, -Z.
 fn load_sky_faces(sky_dir: &Path) -> Result<Vec<image::RgbaImage>, String> {
     let names = [
-        "null_plainsky512_rt.jpg", // +X
-        "null_plainsky512_lf.jpg", // -X
-        "null_plainsky512_up.jpg", // +Y
-        "null_plainsky512_dn.jpg", // -Y
-        "null_plainsky512_ft.jpg", // +Z
-        "null_plainsky512_bk.jpg", // -Z
+        "null_plainsky512_rt.jpg",
+        "null_plainsky512_lf.jpg",
+        "null_plainsky512_up.jpg",
+        "null_plainsky512_dn.jpg",
+        "null_plainsky512_ft.jpg",
+        "null_plainsky512_bk.jpg",
     ];
     let mut faces = Vec::with_capacity(6);
     for name in names {
@@ -159,7 +230,6 @@ fn load_sky_faces(sky_dir: &Path) -> Result<Vec<image::RgbaImage>, String> {
 }
 
 fn procedural_sky_faces(size: u32) -> Vec<image::RgbaImage> {
-    // Soft blue gradient: brighter near zenith, slightly warmer near horizon.
     let mut faces = Vec::with_capacity(6);
     for face in 0..6 {
         let mut img = image::RgbaImage::new(size, size);
@@ -188,19 +258,135 @@ fn procedural_sky_faces(size: u32) -> Vec<image::RgbaImage> {
     faces
 }
 
+fn load_rgba_or_white(path: &Path) -> image::RgbaImage {
+    match image::open(path) {
+        Ok(img) => img.to_rgba8(),
+        Err(_) => {
+            let mut img = image::RgbaImage::new(64, 64);
+            for p in img.pixels_mut() {
+                *p = image::Rgba([255, 255, 255, 255]);
+            }
+            img
+        }
+    }
+}
+
+fn upload_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    img: &image::RgbaImage,
+    label: &str,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let (w, h) = img.dimensions();
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::ImageCopyTexture {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        img.as_raw(),
+        wgpu::ImageDataLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * w),
+            rows_per_image: Some(h),
+        },
+        wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+/// time_of_day in [0, 1): 0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset.
+fn sky_tint(time: f32) -> [f32; 4] {
+    // Piecewise blend: night -> dawn -> day -> dusk -> night
+    let t = time.rem_euclid(1.0);
+    let day = [1.0, 1.0, 1.0, 1.0];
+    let dawn = [1.0, 0.65, 0.45, 1.0];
+    let dusk = [1.0, 0.45, 0.35, 1.0];
+    let night = [0.08, 0.10, 0.22, 1.0];
+
+    let lerp = |a: [f32; 4], b: [f32; 4], u: f32| -> [f32; 4] {
+        [
+            a[0] + (b[0] - a[0]) * u,
+            a[1] + (b[1] - a[1]) * u,
+            a[2] + (b[2] - a[2]) * u,
+            1.0,
+        ]
+    };
+
+    if t < 0.20 {
+        // night -> dawn
+        let u = (t / 0.20).clamp(0.0, 1.0);
+        lerp(night, dawn, u)
+    } else if t < 0.30 {
+        let u = ((t - 0.20) / 0.10).clamp(0.0, 1.0);
+        lerp(dawn, day, u)
+    } else if t < 0.70 {
+        day
+    } else if t < 0.80 {
+        let u = ((t - 0.70) / 0.10).clamp(0.0, 1.0);
+        lerp(day, dusk, u)
+    } else if t < 0.90 {
+        let u = ((t - 0.80) / 0.10).clamp(0.0, 1.0);
+        lerp(dusk, night, u)
+    } else {
+        night
+    }
+}
+
+/// Sun direction on the celestial sphere from time of day.
+fn sun_direction(time: f32) -> Vec3 {
+    // Angle 0 at sunrise (east), pi/2 at noon (up), pi at sunset (west).
+    let angle = (time.rem_euclid(1.0) - 0.25) * std::f32::consts::TAU;
+    Vec3::new(angle.cos(), angle.sin(), 0.15).normalize()
+}
+
+struct CelestialSprite {
+    _texture: wgpu::Texture,
+    bind_group: wgpu::BindGroup,
+    uniform_buffer: wgpu::Buffer,
+}
+
 struct SkyRenderer {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     size: winit::dpi::PhysicalSize<u32>,
-    pipeline: wgpu::RenderPipeline,
-    vertex_buffer: wgpu::Buffer,
-    vertex_count: u32,
-    uniform_buffer: wgpu::Buffer,
-    bind_group: wgpu::BindGroup,
+    sky_pipeline: wgpu::RenderPipeline,
+    sky_vertex_buffer: wgpu::Buffer,
+    sky_vertex_count: u32,
+    sky_uniform_buffer: wgpu::Buffer,
+    sky_bind_group: wgpu::BindGroup,
+    billboard_pipeline: wgpu::RenderPipeline,
+    billboard_vertex_buffer: wgpu::Buffer,
+    billboard_vertex_count: u32,
+    sun: CelestialSprite,
+    moon: CelestialSprite,
     yaw: f32,
     pitch: f32,
+    time_of_day: f32,
+    auto_cycle: bool,
+    last_tick: Instant,
 }
 
 impl SkyRenderer {
@@ -254,8 +440,9 @@ impl SkyRenderer {
         };
         surface.configure(&device, &config);
 
-        let (faces, source) = match find_sky_dir() {
-            Some(dir) => match load_sky_faces(&dir) {
+        let sky_dir = find_sky_dir();
+        let (faces, source) = match &sky_dir {
+            Some(dir) => match load_sky_faces(dir) {
                 Ok(faces) => {
                     log::info!("loaded skybox from {}", dir.display());
                     (faces, "content/sky")
@@ -287,7 +474,6 @@ impl SkyRenderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-
         for (layer, face) in faces.iter().enumerate() {
             queue.write_texture(
                 wgpu::ImageCopyTexture {
@@ -313,7 +499,6 @@ impl SkyRenderer {
                 },
             );
         }
-
         let cubemap_view = cubemap.create_view(&wgpu::TextureViewDescriptor {
             label: Some("sky-cubemap-view"),
             dimension: Some(wgpu::TextureViewDimension::Cube),
@@ -330,19 +515,19 @@ impl SkyRenderer {
             ..Default::default()
         });
 
-        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let sky_uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sky-uniforms"),
-            size: std::mem::size_of::<Uniforms>() as u64,
+            size: std::mem::size_of::<SkyUniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
 
-        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let sky_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sky-bgl"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -369,13 +554,13 @@ impl SkyRenderer {
             ],
         });
 
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let sky_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sky-bg"),
-            layout: &bind_group_layout,
+            layout: &sky_bgl,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: uniform_buffer.as_entire_binding(),
+                    resource: sky_uniform_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -388,22 +573,20 @@ impl SkyRenderer {
             ],
         });
 
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        let sky_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sky-shader"),
             source: wgpu::ShaderSource::Wgsl(SKY_WGSL.into()),
         });
-
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let sky_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sky-pipeline-layout"),
-            bind_group_layouts: &[&bind_group_layout],
+            bind_group_layouts: &[&sky_bgl],
             push_constant_ranges: &[],
         });
-
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("sky-pipeline"),
-            layout: Some(&pipeline_layout),
+            layout: Some(&sky_pipeline_layout),
             vertex: wgpu::VertexState {
-                module: &shader,
+                module: &sky_shader,
                 entry_point: "vs_main",
                 buffers: &[wgpu::VertexBufferLayout {
                     array_stride: 12,
@@ -412,7 +595,7 @@ impl SkyRenderer {
                 }],
             },
             fragment: Some(wgpu::FragmentState {
-                module: &shader,
+                module: &sky_shader,
                 entry_point: "fs_main",
                 targets: &[Some(wgpu::ColorTargetState {
                     format: config.format,
@@ -431,14 +614,139 @@ impl SkyRenderer {
         });
 
         let verts = skybox_vertices();
-        let vertex_count = verts.len() as u32;
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let sky_vertex_count = verts.len() as u32;
+        let sky_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sky-vertices"),
             size: (verts.len() * 12) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&verts));
+        queue.write_buffer(&sky_vertex_buffer, 0, bytemuck::cast_slice(&verts));
+
+        // Billboard pipeline + sun/moon sprites
+        let billboard_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("billboard-bgl"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+
+        let billboard_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("billboard-shader"),
+            source: wgpu::ShaderSource::Wgsl(BILLBOARD_WGSL.into()),
+        });
+        let billboard_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("billboard-pipeline-layout"),
+                bind_group_layouts: &[&billboard_bgl],
+                push_constant_ranges: &[],
+            });
+        let billboard_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("billboard-pipeline"),
+            layout: Some(&billboard_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &billboard_shader,
+                entry_point: "vs_main",
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: 20,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2],
+                }],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &billboard_shader,
+                entry_point: "fs_main",
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+        });
+
+        let quad = billboard_quad();
+        let billboard_vertex_count = quad.len() as u32;
+        let billboard_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("billboard-vertices"),
+            size: (quad.len() * std::mem::size_of::<BillboardVertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&billboard_vertex_buffer, 0, bytemuck::cast_slice(&quad));
+
+        let make_sprite = |name: &str, filename: &str| -> CelestialSprite {
+            let path = sky_dir
+                .as_ref()
+                .map(|d| d.join(filename))
+                .unwrap_or_else(|| PathBuf::from(filename));
+            let img = load_rgba_or_white(&path);
+            let (texture, view) = upload_texture(&device, &queue, &img, name);
+            let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(&format!("{name}-uniforms")),
+                size: std::mem::size_of::<BillboardUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(&format!("{name}-bg")),
+                layout: &billboard_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                ],
+            });
+            CelestialSprite {
+                _texture: texture,
+                bind_group,
+                uniform_buffer,
+            }
+        };
+
+        let sun = make_sprite("sun", "sun.jpg");
+        let moon = make_sprite("moon", "moon.jpg");
 
         Self {
             surface,
@@ -446,13 +754,21 @@ impl SkyRenderer {
             queue,
             config,
             size,
-            pipeline,
-            vertex_buffer,
-            vertex_count,
-            uniform_buffer,
-            bind_group,
+            sky_pipeline,
+            sky_vertex_buffer,
+            sky_vertex_count,
+            sky_uniform_buffer,
+            sky_bind_group,
+            billboard_pipeline,
+            billboard_vertex_buffer,
+            billboard_vertex_count,
+            sun,
+            moon,
             yaw: 0.4,
             pitch: -0.15,
+            time_of_day: 0.35,
+            auto_cycle: true,
+            last_tick: Instant::now(),
         }
     }
 
@@ -465,22 +781,95 @@ impl SkyRenderer {
         }
     }
 
+    fn tick_time(&mut self) {
+        let now = Instant::now();
+        let dt = (now - self.last_tick).as_secs_f32();
+        self.last_tick = now;
+        if self.auto_cycle {
+            // Full day cycle roughly every 120 seconds.
+            self.time_of_day = (self.time_of_day + dt / 120.0).rem_euclid(1.0);
+        }
+    }
+
     fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
+        self.tick_time();
+
         let aspect = self.config.width as f32 / self.config.height.max(1) as f32;
         let proj = Mat4::perspective_rh(45f32.to_radians(), aspect, 0.1, 100.0);
-        // Camera at origin looking with yaw/pitch; translation stripped for sky.
         let orientation = Mat4::from_rotation_y(self.yaw) * Mat4::from_rotation_x(self.pitch);
         let view = orientation.inverse();
         let view_proj = proj * view;
 
-        let uniforms = Uniforms {
+        let tint = sky_tint(self.time_of_day);
+        let sky_uniforms = SkyUniforms {
             view_proj: view_proj.to_cols_array_2d(),
+            tint,
         };
         self.queue
-            .write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
+            .write_buffer(&self.sky_uniform_buffer, 0, bytemuck::bytes_of(&sky_uniforms));
+
+        let sun_dir = sun_direction(self.time_of_day);
+        let moon_dir = -sun_dir;
+        let sun_elev = sun_dir.y;
+        let moon_elev = moon_dir.y;
+
+        // Camera-facing billboard basis from view matrix.
+        let right = Vec3::new(view.x_axis.x, view.y_axis.x, view.z_axis.x).normalize();
+        let up = Vec3::new(view.x_axis.y, view.y_axis.y, view.z_axis.y).normalize();
+
+        let write_sprite = |sprite: &CelestialSprite,
+                            dir: Vec3,
+                            size: f32,
+                            color: [f32; 4],
+                            visible: bool| {
+            if !visible {
+                let zeros = BillboardUniforms {
+                    view_proj: Mat4::ZERO.to_cols_array_2d(),
+                    color_mul: [0.0; 4],
+                };
+                self.queue
+                    .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&zeros));
+                return;
+            }
+            let center = dir * 10.0;
+            let model = Mat4::from_cols(
+                (right * size).extend(0.0),
+                (up * size).extend(0.0),
+                Vec3::ZERO.extend(0.0),
+                center.extend(1.0),
+            );
+            let uniforms = BillboardUniforms {
+                view_proj: (view_proj * model).to_cols_array_2d(),
+                color_mul: color,
+            };
+            self.queue
+                .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
+        };
+
+        write_sprite(
+            &self.sun,
+            sun_dir,
+            1.2,
+            [1.0, 0.95, 0.8, (sun_elev * 2.0).clamp(0.0, 1.0)],
+            sun_elev > -0.05,
+        );
+        write_sprite(
+            &self.moon,
+            moon_dir,
+            0.7,
+            [0.85, 0.9, 1.0, (moon_elev * 2.0).clamp(0.0, 1.0)],
+            moon_elev > -0.05,
+        );
+
+        let clear = wgpu::Color {
+            r: (tint[0] * 0.35) as f64,
+            g: (tint[1] * 0.45) as f64,
+            b: (tint[2] * 0.65) as f64,
+            a: 1.0,
+        };
 
         let output = self.surface.get_current_texture()?;
-        let view = output
+        let frame_view = output
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
@@ -493,15 +882,10 @@ impl SkyRenderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("sky-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: &frame_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.4,
-                            g: 0.7,
-                            b: 1.0,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(clear),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -509,10 +893,21 @@ impl SkyRenderer {
                 occlusion_query_set: None,
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            pass.draw(0..self.vertex_count, 0..1);
+            pass.set_pipeline(&self.sky_pipeline);
+            pass.set_bind_group(0, &self.sky_bind_group, &[]);
+            pass.set_vertex_buffer(0, self.sky_vertex_buffer.slice(..));
+            pass.draw(0..self.sky_vertex_count, 0..1);
+
+            pass.set_pipeline(&self.billboard_pipeline);
+            pass.set_vertex_buffer(0, self.billboard_vertex_buffer.slice(..));
+            if sun_elev > -0.05 {
+                pass.set_bind_group(0, &self.sun.bind_group, &[]);
+                pass.draw(0..self.billboard_vertex_count, 0..1);
+            }
+            if moon_elev > -0.05 {
+                pass.set_bind_group(0, &self.moon.bind_group, &[]);
+                pass.draw(0..self.billboard_vertex_count, 0..1);
+            }
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
@@ -526,13 +921,14 @@ fn run_windowed() {
     let event_loop = EventLoop::new().expect("event loop");
     let window = Arc::new(
         WindowBuilder::new()
-            .with_title("Studworks — skybox")
+            .with_title("Studworks — day/night sky")
             .with_inner_size(LogicalSize::new(1280, 720))
             .build(&event_loop)
             .expect("window"),
     );
 
     let mut renderer = pollster::block_on(SkyRenderer::new(window.clone()));
+    log::info!("controls: arrows look | N night | M midday | [ ] scrub time | Space pause");
 
     event_loop
         .run(move |event, elwt| match event {
@@ -553,6 +949,24 @@ fn run_windowed() {
                     KeyCode::ArrowRight => renderer.yaw -= 0.05,
                     KeyCode::ArrowUp => renderer.pitch = (renderer.pitch + 0.04).clamp(-1.4, 1.4),
                     KeyCode::ArrowDown => renderer.pitch = (renderer.pitch - 0.04).clamp(-1.4, 1.4),
+                    KeyCode::KeyN => {
+                        renderer.time_of_day = 0.0;
+                        log::info!("time -> night");
+                    }
+                    KeyCode::KeyM => {
+                        renderer.time_of_day = 0.5;
+                        log::info!("time -> midday");
+                    }
+                    KeyCode::BracketLeft => {
+                        renderer.time_of_day = (renderer.time_of_day - 0.02).rem_euclid(1.0);
+                    }
+                    KeyCode::BracketRight => {
+                        renderer.time_of_day = (renderer.time_of_day + 0.02).rem_euclid(1.0);
+                    }
+                    KeyCode::Space => {
+                        renderer.auto_cycle = !renderer.auto_cycle;
+                        log::info!("auto cycle: {}", renderer.auto_cycle);
+                    }
                     _ => {}
                 },
                 WindowEvent::RedrawRequested => match renderer.render() {
