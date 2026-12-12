@@ -805,8 +805,11 @@ impl SkyRenderer {
             view_proj: view_proj.to_cols_array_2d(),
             tint,
         };
-        self.queue
-            .write_buffer(&self.sky_uniform_buffer, 0, bytemuck::bytes_of(&sky_uniforms));
+        self.queue.write_buffer(
+            &self.sky_uniform_buffer,
+            0,
+            bytemuck::bytes_of(&sky_uniforms),
+        );
 
         let sun_dir = sun_direction(self.time_of_day);
         let moon_dir = -sun_dir;
@@ -817,34 +820,31 @@ impl SkyRenderer {
         let right = Vec3::new(view.x_axis.x, view.y_axis.x, view.z_axis.x).normalize();
         let up = Vec3::new(view.x_axis.y, view.y_axis.y, view.z_axis.y).normalize();
 
-        let write_sprite = |sprite: &CelestialSprite,
-                            dir: Vec3,
-                            size: f32,
-                            color: [f32; 4],
-                            visible: bool| {
-            if !visible {
-                let zeros = BillboardUniforms {
-                    view_proj: Mat4::ZERO.to_cols_array_2d(),
-                    color_mul: [0.0; 4],
+        let write_sprite =
+            |sprite: &CelestialSprite, dir: Vec3, size: f32, color: [f32; 4], visible: bool| {
+                if !visible {
+                    let zeros = BillboardUniforms {
+                        view_proj: Mat4::ZERO.to_cols_array_2d(),
+                        color_mul: [0.0; 4],
+                    };
+                    self.queue
+                        .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&zeros));
+                    return;
+                }
+                let center = dir * 10.0;
+                let model = Mat4::from_cols(
+                    (right * size).extend(0.0),
+                    (up * size).extend(0.0),
+                    Vec3::ZERO.extend(0.0),
+                    center.extend(1.0),
+                );
+                let uniforms = BillboardUniforms {
+                    view_proj: (view_proj * model).to_cols_array_2d(),
+                    color_mul: color,
                 };
                 self.queue
-                    .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&zeros));
-                return;
-            }
-            let center = dir * 10.0;
-            let model = Mat4::from_cols(
-                (right * size).extend(0.0),
-                (up * size).extend(0.0),
-                Vec3::ZERO.extend(0.0),
-                center.extend(1.0),
-            );
-            let uniforms = BillboardUniforms {
-                view_proj: (view_proj * model).to_cols_array_2d(),
-                color_mul: color,
+                    .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
             };
-            self.queue
-                .write_buffer(&sprite.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
-        };
 
         write_sprite(
             &self.sun,
