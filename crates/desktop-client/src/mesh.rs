@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// Vertex layout: position + normal (no UV for solid-color body parts).
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LitVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
