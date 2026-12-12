@@ -1,5 +1,9 @@
 [workspace]
-members = ["crates/engine-core", "crates/player-system"]
+members = [
+    "crates/engine-core",
+    "crates/player-system",
+    "crates/net-proto",
+]
 resolver = "2"
 
 [workspace.package]
