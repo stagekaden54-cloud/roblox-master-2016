@@ -1,0 +1,8 @@
+// Network_Prefix.pch
+// Precompiled header for the Network iOS / Mac Xcode targets.
+// The original file was referenced by Network.xcodeproj but missing from the tree.
+// Keep this minimal; sources already include their own headers.
+
+#ifdef __cplusplus
+// intentionally empty
+#endif
