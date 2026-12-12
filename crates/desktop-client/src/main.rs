@@ -1,7 +1,6 @@
 //! Studworks desktop client: sky, grass, R6 avatar, HUD, SFX.
 //! Run from repo root so `content/` resolves.
-//! Controls: arrows look | N/M night/day | [/] time | Space pause
-//!   J/L SFX | H/G hurt/heal | Esc quit
+//! Close the window or press Esc to quit.
 
 mod mesh;
 mod hud;
@@ -1004,7 +1003,7 @@ fn run_windowed() {
             .expect("window"),
     );
     let mut app = pollster::block_on(App::new(window.clone()));
-    log::info!("arrows look | N/M day | [] time | Space pause | J/L sfx | H/G health");
+    log::info!("Studworks desktop client running");
     el.run(move |event, elwt| match event {
         Event::WindowEvent { event, .. } => match event {
             WindowEvent::CloseRequested => elwt.exit(),
@@ -1012,40 +1011,12 @@ fn run_windowed() {
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
-                        physical_key: PhysicalKey::Code(code),
+                        physical_key: PhysicalKey::Code(KeyCode::Escape),
                         state: winit::event::ElementState::Pressed,
                         ..
                     },
                 ..
-            } => match code {
-                KeyCode::Escape => elwt.exit(),
-                KeyCode::ArrowLeft => app.yaw += 0.05,
-                KeyCode::ArrowRight => app.yaw -= 0.05,
-                KeyCode::ArrowUp => app.pitch = (app.pitch + 0.04).clamp(-1.4, 1.4),
-                KeyCode::ArrowDown => app.pitch = (app.pitch - 0.04).clamp(-1.4, 1.4),
-                KeyCode::KeyN => app.time = 0.0,
-                KeyCode::KeyM => app.time = 0.5,
-                KeyCode::BracketLeft => app.time = (app.time - 0.02).rem_euclid(1.0),
-                KeyCode::BracketRight => app.time = (app.time + 0.02).rem_euclid(1.0),
-                KeyCode::Space => app.auto = !app.auto,
-                KeyCode::KeyJ => {
-                    if let Some(s) = &app.sfx {
-                        s.play("action_jump.mp3");
-                    }
-                }
-                KeyCode::KeyL => {
-                    if let Some(s) = &app.sfx {
-                        s.play("action_jump_land.mp3");
-                    }
-                }
-                KeyCode::KeyH => {
-                    app.hud.health = (app.hud.health - 0.1).clamp(0.0, 1.0);
-                }
-                KeyCode::KeyG => {
-                    app.hud.health = (app.hud.health + 0.1).clamp(0.0, 1.0);
-                }
-                _ => {}
-            },
+            } => elwt.exit(),
             WindowEvent::RedrawRequested => match app.render() {
                 Ok(()) => {}
                 Err(wgpu::SurfaceError::Lost) => app.resize(app.size),
