@@ -59,8 +59,6 @@ struct UiSprite {
     _tex: wgpu::Texture,
     bg: wgpu::BindGroup,
     ub: wgpu::Buffer,
-    native_w: f32,
-    native_h: f32,
 }
 
 pub struct Hud {
@@ -164,8 +162,6 @@ fn upload_sprite(
         _tex: tex,
         bg,
         ub,
-        native_w: w as f32,
-        native_h: h as f32,
     }
 }
 
@@ -331,6 +327,7 @@ impl Hud {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_sprite<'a>(
         &'a self,
         queue: &wgpu::Queue,
