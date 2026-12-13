@@ -2,8 +2,8 @@
 //! Run from repo root so `content/` resolves.
 //! Arrow keys look around. Esc or close window to quit.
 
-mod mesh;
 mod hud;
+mod mesh;
 
 use std::fs::File;
 use std::io::BufReader;
