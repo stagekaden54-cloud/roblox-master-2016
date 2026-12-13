@@ -158,11 +158,7 @@ fn upload_sprite(
             },
         ],
     });
-    UiSprite {
-        _tex: tex,
-        bg,
-        ub,
-    }
+    UiSprite { _tex: tex, bg, ub }
 }
 
 impl Hud {
