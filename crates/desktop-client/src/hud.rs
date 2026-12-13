@@ -331,11 +331,11 @@ impl Hud {
         }
     }
 
-    fn draw_sprite(
-        &self,
+    fn draw_sprite<'a>(
+        &'a self,
         queue: &wgpu::Queue,
-        pass: &mut wgpu::RenderPass<'_>,
-        sprite: &UiSprite,
+        pass: &mut wgpu::RenderPass<'a>,
+        sprite: &'a UiSprite,
         x: f32,
         y: f32,
         w: f32,
@@ -358,10 +358,10 @@ impl Hud {
         pass.draw(0..6, 0..1);
     }
 
-    pub fn draw(
-        &self,
+    pub fn draw<'a>(
+        &'a self,
         queue: &wgpu::Queue,
-        pass: &mut wgpu::RenderPass<'_>,
+        pass: &mut wgpu::RenderPass<'a>,
         screen_w: f32,
         screen_h: f32,
     ) {
