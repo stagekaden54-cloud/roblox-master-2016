@@ -6,5 +6,8 @@ rust-version.workspace = true
 publish = false
 description = "Clean-room Rust foundation for the Studworks engine"
 
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
 [lints]
 workspace = true
