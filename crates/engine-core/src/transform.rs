@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 /// Position, Euler rotation (degrees), and scale for a world object.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Transform {
     /// Translation along the world X, Y, and Z axes.
     pub position: [f32; 3],
