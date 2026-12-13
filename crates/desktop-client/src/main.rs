@@ -1,12 +1,10 @@
-//! Studworks desktop client: sky, grass, R6 avatar, HUD, SFX.
+//! Studworks desktop client: sky, grass, R6 avatar, HUD.
 //! Run from repo root so `content/` resolves.
 //! Arrow keys look around. Esc or close window to quit.
 
 mod hud;
 mod mesh;
 
-use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -15,7 +13,6 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use hud::Hud;
 use mesh::{load_mesh_file, unit_cube, LitVertex, LoadedMesh};
-use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink};
 use studworks_engine_core::Transform;
 use studworks_net_proto::{ClientMessage, ClientView, Session};
 use studworks_player_system::PlayerId;
@@ -118,39 +115,6 @@ struct MeshGpu {
     bg: wgpu::BindGroup,
     color: [f32; 4],
     model: Mat4,
-}
-
-struct Sfx {
-    _stream: OutputStream,
-    handle: OutputStreamHandle,
-    dir: Option<PathBuf>,
-}
-
-impl Sfx {
-    fn new(content: Option<&Path>) -> Option<Self> {
-        let (stream, handle) = OutputStream::try_default().ok()?;
-        Some(Self {
-            _stream: stream,
-            handle,
-            dir: content.map(|c| c.join("sounds")).filter(|p| p.is_dir()),
-        })
-    }
-    fn play(&self, file: &str) {
-        let Some(dir) = &self.dir else {
-            return;
-        };
-        let path = dir.join(file);
-        let Ok(f) = File::open(&path) else {
-            return;
-        };
-        let Ok(src) = Decoder::new(BufReader::new(f)) else {
-            return;
-        };
-        if let Ok(sink) = Sink::try_new(&self.handle) {
-            sink.append(src);
-            sink.detach();
-        }
-    }
 }
 
 fn find_content() -> Option<PathBuf> {
@@ -373,7 +337,6 @@ struct App {
     time: f32,
     auto: bool,
     last: Instant,
-    sfx: Option<Sfx>,
 }
 
 impl App {
@@ -849,7 +812,6 @@ impl App {
         ));
         log::info!("avatar parts {}", avatar.len());
 
-        let sfx = Sfx::new(content.as_deref());
         let hud = Hud::new(&device, &queue, format, content.as_deref());
         Self {
             surface,
@@ -876,7 +838,6 @@ impl App {
             time: 0.4,
             auto: true,
             last: Instant::now(),
-            sfx,
         }
     }
 
