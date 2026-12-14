@@ -91,9 +91,7 @@ impl PhysicsWorld {
             .build();
         let body_handle = self.rigid_body_set.insert(body);
         // Capsule: half-height 0.5 + radius 0.35 ≈ R6-ish standing height.
-        let collider = ColliderBuilder::capsule_y(0.5, 0.35)
-            .friction(0.8)
-            .build();
+        let collider = ColliderBuilder::capsule_y(0.5, 0.35).friction(0.8).build();
         let coll_handle =
             self.collider_set
                 .insert_with_parent(collider, body_handle, &mut self.rigid_body_set);
@@ -153,7 +151,10 @@ impl PhysicsWorld {
         };
         // Ray from center slightly downward; hit within a small distance counts as grounded.
         let origin = rb.translation();
-        let ray = Ray::new(point![origin.x, origin.y, origin.z], vector![0.0, -1.0, 0.0]);
+        let ray = Ray::new(
+            point![origin.x, origin.y, origin.z],
+            vector![0.0, -1.0, 0.0],
+        );
         let filter = QueryFilter::default().exclude_rigid_body(body);
         if let Some((_, toi)) = self.query_pipeline.cast_ray(
             &self.rigid_body_set,
@@ -221,7 +222,11 @@ mod tests {
         }
 
         let t = phys.character_transform(id).unwrap();
-        assert!(t.position[1] < 2.5, "should settle near ground, got {}", t.position[1]);
+        assert!(
+            t.position[1] < 2.5,
+            "should settle near ground, got {}",
+            t.position[1]
+        );
         assert!(t.position[1] > 0.2, "should not sink through ground");
     }
 
