@@ -4,13 +4,18 @@
 //! It captures the same *roles* (join, spawn, transform sync, leave) so a
 //! real transport can be layered on later.
 
+mod codec;
+
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use studworks_engine_core::{Entity, Transform, World};
 use studworks_player_system::{Player, PlayerDirectory, PlayerError, PlayerId};
 
+pub use codec::{encode, try_decode, CodecError, WireEnvelope};
+
 /// Messages sent from a client toward the authoritative session.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ClientMessage {
     Join {
         player_id: PlayerId,
@@ -24,7 +29,7 @@ pub enum ClientMessage {
 }
 
 /// Messages broadcast or directed from the session toward clients.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ServerMessage {
     JoinAccepted {
         player_id: PlayerId,
@@ -50,7 +55,7 @@ pub enum ServerMessage {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JoinRejectReason {
     InvalidPlayerId,
     InvalidUsername,
