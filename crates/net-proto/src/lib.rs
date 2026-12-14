@@ -167,12 +167,8 @@ impl Session {
         let ids: Vec<PlayerId> = self.players.iter().map(|p| p.id()).collect();
         for player_id in &ids {
             let input = self.inputs.get(player_id).copied().unwrap_or_default();
-            self.physics.set_character_input(
-                *player_id,
-                input.move_x,
-                input.move_z,
-                input.jump,
-            );
+            self.physics
+                .set_character_input(*player_id, input.move_x, input.move_z, input.jump);
             if let Some(stored) = self.inputs.get_mut(player_id) {
                 stored.jump = false;
             }
