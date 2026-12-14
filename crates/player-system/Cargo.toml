@@ -8,6 +8,7 @@ description = "Player identity and lifecycle primitives for the Studworks engine
 
 [dependencies]
 studworks-engine-core = { path = "../engine-core" }
+serde = { version = "1", features = ["derive"] }
 
 [lints]
 workspace = true
