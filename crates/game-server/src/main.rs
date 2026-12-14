@@ -95,10 +95,7 @@ async fn fanout(shared: &Shared, outbound: Vec<(Option<PlayerId>, ServerMessage)
     }
 }
 
-async fn handle_connection(
-    shared: Shared,
-    connection: Connection,
-) -> Result<(), TransportError> {
+async fn handle_connection(shared: Shared, connection: Connection) -> Result<(), TransportError> {
     let remote = connection.remote_address();
     println!("accepted {remote}");
 
