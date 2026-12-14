@@ -1,10 +1,12 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Part, Transform};
 
 /// Stable handle to an object in a World.
 ///
 /// The generation changes when a slot is removed, preventing an old handle
 /// from accidentally referring to a different object that reuses that slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Entity {
     index: u32,
     generation: u32,
