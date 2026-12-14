@@ -232,12 +232,7 @@ impl Session {
         self.outbound.push((target, message));
     }
 
-    fn push_transform_interested(
-        &mut self,
-        entity: Entity,
-        transform: Transform,
-        owner: PlayerId,
-    ) {
+    fn push_transform_interested(&mut self, entity: Entity, transform: Transform, owner: PlayerId) {
         let origin = transform.position;
         let radius_sq = self.interest_radius * self.interest_radius;
         let msg = ServerMessage::TransformUpdated { entity, transform };
