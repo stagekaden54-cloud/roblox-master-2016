@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use studworks_net_proto::{ClientMessage, ServerMessage, Session, WireEnvelope, TICK_HZ};
-use studworks_net_transport::{listen, send_server, FrameReader, TransportError};
+use studworks_net_transport::{listen, send_server, Connection, FrameReader, TransportError};
 use studworks_player_system::PlayerId;
 use tokio::sync::{mpsc, Mutex};
 
@@ -97,7 +97,7 @@ async fn fanout(shared: &Shared, outbound: Vec<(Option<PlayerId>, ServerMessage)
 
 async fn handle_connection(
     shared: Shared,
-    connection: quinn::Connection,
+    connection: Connection,
 ) -> Result<(), TransportError> {
     let remote = connection.remote_address();
     println!("accepted {remote}");
