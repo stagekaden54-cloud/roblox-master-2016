@@ -2,6 +2,7 @@
 members = [
     "crates/engine-core",
     "crates/player-system",
+    "crates/physics",
     "crates/net-proto",
     "crates/net-transport",
     "crates/game-server",
