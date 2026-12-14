@@ -300,20 +300,17 @@ impl Session {
     }
 
     fn handle_request_character(&mut self, from: PlayerId) {
-        match self.players.spawn_character(&mut self.world, from) {
-            Ok(entity) => {
-                let transform = self.world.transform(entity).copied().unwrap_or_default();
-                // Spawns are session-wide so late joiners still need a snapshot later.
-                self.push(
-                    None,
-                    ServerMessage::CharacterSpawned {
-                        player_id: from,
-                        entity,
-                        transform,
-                    },
-                );
-            }
-            Err(_) => {}
+        if let Ok(entity) = self.players.spawn_character(&mut self.world, from) {
+            let transform = self.world.transform(entity).copied().unwrap_or_default();
+            // Spawns are session-wide so late joiners still need a snapshot later.
+            self.push(
+                None,
+                ServerMessage::CharacterSpawned {
+                    player_id: from,
+                    entity,
+                    transform,
+                },
+            );
         }
     }
 
