@@ -114,13 +114,15 @@ pub async fn connect(
 }
 
 pub async fn send_client(send: &mut SendStream, msg: ClientMessage) -> Result<(), TransportError> {
-    let bytes = encode(&WireEnvelope::Client(msg)).map_err(|e| TransportError::Codec(e.to_string()))?;
+    let bytes =
+        encode(&WireEnvelope::Client(msg)).map_err(|e| TransportError::Codec(e.to_string()))?;
     send.write_all(&bytes).await?;
     Ok(())
 }
 
 pub async fn send_server(send: &mut SendStream, msg: ServerMessage) -> Result<(), TransportError> {
-    let bytes = encode(&WireEnvelope::Server(msg)).map_err(|e| TransportError::Codec(e.to_string()))?;
+    let bytes =
+        encode(&WireEnvelope::Server(msg)).map_err(|e| TransportError::Codec(e.to_string()))?;
     send.write_all(&bytes).await?;
     Ok(())
 }
