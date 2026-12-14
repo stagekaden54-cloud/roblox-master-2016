@@ -123,9 +123,7 @@ impl PhysicsWorld {
         let Some(ch) = self.characters.get(&player) else {
             return;
         };
-        let Some(body) = self.rigid_body_set.get_mut(ch.body) else {
-            return;
-        };
+        let body_handle = ch.body;
 
         let mut mx = move_x.clamp(-1.0, 1.0);
         let mut mz = move_z.clamp(-1.0, 1.0);
@@ -135,7 +133,13 @@ impl PhysicsWorld {
             mz /= len;
         }
 
-        let grounded = self.is_grounded(ch.body);
+        // Check grounded before mutably borrowing the rigid body.
+        let grounded = self.is_grounded(body_handle);
+
+        let Some(body) = self.rigid_body_set.get_mut(body_handle) else {
+            return;
+        };
+
         let mut vel = *body.linvel();
         vel.x = mx * WALK_SPEED;
         vel.z = mz * WALK_SPEED;
