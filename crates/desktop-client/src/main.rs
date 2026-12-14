@@ -23,9 +23,7 @@ fn main() {
                 net_join::run_join(&addr, player_id, &username);
             }
             other => {
-                eprintln!(
-                    "unknown flag {other}; use --headless | --join [host:port] [id] [name]"
-                );
+                eprintln!("unknown flag {other}; use --headless | --join [host:port] [id] [name]");
                 std::process::exit(2);
             }
         }
