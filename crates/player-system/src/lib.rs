@@ -6,10 +6,11 @@
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use studworks_engine_core::{Entity, Part, Transform, World, WorldError};
 
 /// Stable account identifier assigned by the Studworks account service.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct PlayerId(u64);
 
 impl PlayerId {
