@@ -63,8 +63,13 @@ async fn main() {
     while let Some(connecting) = endpoint.accept().await {
         let shared = shared.clone();
         tokio::spawn(async move {
-            if let Err(e) = handle_connection(shared, connecting).await {
-                eprintln!("connection error: {e}");
+            match connecting.await {
+                Ok(connection) => {
+                    if let Err(e) = handle_connection(shared, connection).await {
+                        eprintln!("connection error: {e}");
+                    }
+                }
+                Err(e) => eprintln!("accept failed: {e}"),
             }
         });
     }
@@ -92,9 +97,8 @@ async fn fanout(shared: &Shared, outbound: Vec<(Option<PlayerId>, ServerMessage)
 
 async fn handle_connection(
     shared: Shared,
-    connecting: quinn::Incoming,
+    connection: quinn::Connection,
 ) -> Result<(), TransportError> {
-    let connection = connecting.await?;
     let remote = connection.remote_address();
     println!("accepted {remote}");
 
