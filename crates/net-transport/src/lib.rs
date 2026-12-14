@@ -13,6 +13,9 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use studworks_net_proto::{encode, try_decode, ClientMessage, ServerMessage, WireEnvelope};
 use thiserror::Error;
 
+/// Re-export so game-server does not need a direct `quinn` dependency.
+pub use quinn::Connection;
+
 #[derive(Debug, Error)]
 pub enum TransportError {
     #[error("io: {0}")]
@@ -86,12 +89,16 @@ fn insecure_client_config() -> Result<ClientConfig, TransportError> {
         }
 
         fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-            rustls::crypto::ring::default_provider()
-                .signature_verification_algorithms
-                .supported_schemes()
+            #[allow(deprecated)]
+            {
+                rustls::crypto::ring::default_provider()
+                    .signature_verification_algorithms
+                    .supported_schemes()
+            }
         }
     }
 
+    #[allow(deprecated)]
     let crypto = rustls::ClientConfig::builder()
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(SkipServerVerification))
@@ -105,7 +112,7 @@ fn insecure_client_config() -> Result<ClientConfig, TransportError> {
 /// Connect to a Studworks game server and open a bidirectional stream.
 pub async fn connect(
     server_addr: SocketAddr,
-) -> Result<(quinn::Connection, SendStream, RecvStream), TransportError> {
+) -> Result<(Connection, SendStream, RecvStream), TransportError> {
     let mut endpoint = Endpoint::client("0.0.0.0:0".parse().unwrap())?;
     endpoint.set_default_client_config(insecure_client_config()?);
     let connection = endpoint.connect(server_addr, "localhost")?.await?;
