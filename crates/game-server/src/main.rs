@@ -9,9 +9,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use studworks_net_proto::{
-    ClientMessage, ServerMessage, Session, WireEnvelope, TICK_HZ,
-};
+use studworks_net_proto::{ClientMessage, ServerMessage, Session, WireEnvelope, TICK_HZ};
 use studworks_net_transport::{listen, send_server, FrameReader, TransportError};
 use studworks_player_system::PlayerId;
 use tokio::sync::{mpsc, Mutex};
@@ -109,13 +107,11 @@ async fn handle_connection(
     };
 
     let (tx, mut rx) = mpsc::unbounded_channel::<ServerMessage>();
-    shared.peers.lock().await.insert(
-        conn_id,
-        Peer {
-            tx,
-            player: None,
-        },
-    );
+    shared
+        .peers
+        .lock()
+        .await
+        .insert(conn_id, Peer { tx, player: None });
 
     let mut writer_send = send;
     let writer = tokio::spawn(async move {
