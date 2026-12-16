@@ -2,6 +2,11 @@ name: studWorks Windows Release Compile and Link
 
 on:
   workflow_dispatch:
+    inputs:
+      reason:
+        description: Optional note for this run
+        required: false
+        default: manual
 
 permissions:
   contents: read
@@ -229,8 +234,6 @@ jobs:
           $outputDirectory = Join-Path $env:RUNNER_TEMP "studworks-release-compile-link"
           New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
-          # Hosted runner: v143 override. Product name: StudWorks.
-          # Pre/post off: no CoreScriptConverter gate, no VMProtect.
           & msbuild.exe "WindowsClient\WindowsClient.vcxproj" `
             /m /nologo /verbosity:minimal /t:Build `
             /p:Configuration=$env:BUILD_CONFIGURATION `
@@ -287,9 +290,7 @@ jobs:
             "- Output: **StudWorks.exe**"
             "- Runner: **windows-2022** (hosted)"
             "- Configuration: **Release | Win32**"
-            "- Toolset override: **v143** (project file still declares v110 for PC builds)"
+            "- Toolset override: **v143**"
             "- Pre/Post build events: **disabled**"
-            "- VMProtect: **not applied** (enable on PC later)"
-            ""
-            "If the link step fails, download the artifact logs and share the MSBuild error."
+            "- VMProtect: **not applied**"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
