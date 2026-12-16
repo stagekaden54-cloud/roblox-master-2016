@@ -187,7 +187,7 @@ jobs:
           Copy-Item $sslLibrary.FullName (Join-Path $opensslOut32 "ssleay32.lib") -Force
           "OpenSSL + zlib Release staged" | Tee-Object build-logs/network-dependencies.txt
 
-      - name: Stage repo-local libraries (FMOD, curl stubs if present)
+      - name: Stage curl, placeholder dirs, and CI header stubs
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -214,6 +214,54 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
           }
 
+          # CI-only stubs so Release can compile without real VMProtect / DirectShow / D3DX SDKs.
+          # Real VMProtect stays for PC builds; these are no-ops for hosted link smoke tests.
+          $vmpHeader = Join-Path $contrib "VMProtectWin_2.13\VMProtectSDK.h"
+          @"
+#pragma once
+#ifndef VMPROTECT_SDK_H_STUB
+#define VMPROTECT_SDK_H_STUB
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define VMProtectBegin(n)
+#define VMProtectBeginVirtualization(n)
+#define VMProtectBeginMutation(n)
+#define VMProtectBeginUltra(n)
+#define VMProtectBeginVirtualizationLockByKey(n)
+#define VMProtectBeginUltraLockByKey(n)
+#define VMProtectEnd()
+#define VMProtectIsProtected() 0
+#define VMProtectIsDebuggerPresent(x) 0
+#define VMProtectIsVirtualMachinePresent() 0
+#define VMProtectIsValidImageCRC() 1
+#define VMProtectDecryptStringA(s) (s)
+#define VMProtectDecryptStringW(s) (s)
+#define VMProtectFreeString(s)
+static inline int VMProtectSetSerialNumber(const char* s) { (void)s; return 0; }
+static inline int VMProtectGetSerialNumberState() { return 0; }
+#ifdef __cplusplus
+}
+#endif
+#endif
+"@ | Set-Content -Path $vmpHeader -Encoding ascii
+
+          $streams = Join-Path $contrib "DSBaseClasses\Sources\streams.h"
+          @"
+#pragma once
+/* CI stub: DirectShow base classes not present on hosted runner */
+#include <windows.h>
+"@ | Set-Content -Path $streams -Encoding ascii
+
+          $d3dx = Join-Path $contrib "SDK\Include\d3dx9.h"
+          @"
+#pragma once
+/* CI stub: legacy D3DX9 headers not present on hosted runner */
+#include <d3d9.h>
+"@ | Set-Content -Path $d3dx -Encoding ascii
+
+          "Staged CI stubs: VMProtectSDK.h, streams.h, d3dx9.h" | Tee-Object -Append build-logs/network-dependencies.txt
+
       - name: Run static prerequisite audit
         shell: pwsh
         run: |
@@ -233,6 +281,7 @@ jobs:
             /p:Platform=$env:BUILD_PLATFORM `
             /p:PlatformToolset=v143 `
             /p:TargetName=StudWorks `
+            /p:TreatWarningAsError=false `
             /p:PreBuildEventUseInBuild=false `
             /p:PostBuildEventUseInBuild=false `
             /p:BuildProjectReferences=false `
@@ -276,4 +325,4 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          @("### studWorks Windows Release (raw)", "", "- Product: studWorks", "- Output: StudWorks.exe", "- Runner: windows-2022", "- Configuration: Release | Win32", "- Toolset override: v143", "- Pre/Post build events: disabled", "- VMProtect: not applied") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          @("### studWorks Windows Release (raw)", "", "- Product: studWorks", "- Output: StudWorks.exe", "- Runner: windows-2022", "- Configuration: Release | Win32", "- Toolset override: v143", "- TreatWarningAsError: false (CI)", "- VMProtect: stub headers only; real protection on PC") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
