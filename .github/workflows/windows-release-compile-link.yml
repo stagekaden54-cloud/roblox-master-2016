@@ -217,48 +217,48 @@ jobs:
           # CI-only stubs so Release can compile without real VMProtect / DirectShow / D3DX SDKs.
           # Real VMProtect stays for PC builds; these are no-ops for hosted link smoke tests.
           $vmpHeader = Join-Path $contrib "VMProtectWin_2.13\VMProtectSDK.h"
-          @"
-#pragma once
-#ifndef VMPROTECT_SDK_H_STUB
-#define VMPROTECT_SDK_H_STUB
-#ifdef __cplusplus
-extern "C" {
-#endif
-#define VMProtectBegin(n)
-#define VMProtectBeginVirtualization(n)
-#define VMProtectBeginMutation(n)
-#define VMProtectBeginUltra(n)
-#define VMProtectBeginVirtualizationLockByKey(n)
-#define VMProtectBeginUltraLockByKey(n)
-#define VMProtectEnd()
-#define VMProtectIsProtected() 0
-#define VMProtectIsDebuggerPresent(x) 0
-#define VMProtectIsVirtualMachinePresent() 0
-#define VMProtectIsValidImageCRC() 1
-#define VMProtectDecryptStringA(s) (s)
-#define VMProtectDecryptStringW(s) (s)
-#define VMProtectFreeString(s)
-static inline int VMProtectSetSerialNumber(const char* s) { (void)s; return 0; }
-static inline int VMProtectGetSerialNumberState() { return 0; }
-#ifdef __cplusplus
-}
-#endif
-#endif
-"@ | Set-Content -Path $vmpHeader -Encoding ascii
+          @(
+            '#pragma once',
+            '#ifndef VMPROTECT_SDK_H_STUB',
+            '#define VMPROTECT_SDK_H_STUB',
+            '#ifdef __cplusplus',
+            'extern "C" {',
+            '#endif',
+            '#define VMProtectBegin(n)',
+            '#define VMProtectBeginVirtualization(n)',
+            '#define VMProtectBeginMutation(n)',
+            '#define VMProtectBeginUltra(n)',
+            '#define VMProtectBeginVirtualizationLockByKey(n)',
+            '#define VMProtectBeginUltraLockByKey(n)',
+            '#define VMProtectEnd()',
+            '#define VMProtectIsProtected() 0',
+            '#define VMProtectIsDebuggerPresent(x) 0',
+            '#define VMProtectIsVirtualMachinePresent() 0',
+            '#define VMProtectIsValidImageCRC() 1',
+            '#define VMProtectDecryptStringA(s) (s)',
+            '#define VMProtectDecryptStringW(s) (s)',
+            '#define VMProtectFreeString(s)',
+            'static inline int VMProtectSetSerialNumber(const char* s) { (void)s; return 0; }',
+            'static inline int VMProtectGetSerialNumberState() { return 0; }',
+            '#ifdef __cplusplus',
+            '}',
+            '#endif',
+            '#endif'
+          ) | Set-Content -Path $vmpHeader -Encoding ascii
 
           $streams = Join-Path $contrib "DSBaseClasses\Sources\streams.h"
-          @"
-#pragma once
-/* CI stub: DirectShow base classes not present on hosted runner */
-#include <windows.h>
-"@ | Set-Content -Path $streams -Encoding ascii
+          @(
+            '#pragma once',
+            '/* CI stub: DirectShow base classes not present on hosted runner */',
+            '#include <windows.h>'
+          ) | Set-Content -Path $streams -Encoding ascii
 
           $d3dx = Join-Path $contrib "SDK\Include\d3dx9.h"
-          @"
-#pragma once
-/* CI stub: legacy D3DX9 headers not present on hosted runner */
-#include <d3d9.h>
-"@ | Set-Content -Path $d3dx -Encoding ascii
+          @(
+            '#pragma once',
+            '/* CI stub: legacy D3DX9 headers not present on hosted runner */',
+            '#include <d3d9.h>'
+          ) | Set-Content -Path $d3dx -Encoding ascii
 
           "Staged CI stubs: VMProtectSDK.h, streams.h, d3dx9.h" | Tee-Object -Append build-logs/network-dependencies.txt
 
