@@ -285,12 +285,20 @@ jobs:
           $d3dxExtract = Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8"
           Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.dxsdk.d3dx/9.29.952.8/microsoft.dxsdk.d3dx.9.29.952.8.nupkg" -OutFile $d3dxPackage
           Expand-Archive -LiteralPath $d3dxPackage -DestinationPath $d3dxExtract -Force
-          $d3dxInclude = Join-Path $d3dxExtract "build\native\include"
-          $d3dxLib = Join-Path $d3dxExtract "build\native\lib\x86"
-          if (-not (Test-Path (Join-Path $d3dxInclude "d3dx9.h"))) { throw "Official D3DX9 headers were not found in the NuGet package" }
-          if (-not (Test-Path (Join-Path $d3dxLib "d3dx9.lib"))) { throw "Official x86 d3dx9.lib was not found in the NuGet package" }
-          Copy-Item (Join-Path $d3dxInclude "*") (Join-Path $contrib "SDK\Include") -Recurse -Force
-          Copy-Item (Join-Path $d3dxLib "*.lib") (Join-Path $contrib "SDK\Lib") -Force
+          # NuGet package layouts vary between package revisions; locate the actual
+          # header and Win32 import library instead of assuming a fixed folder.
+          $d3dxHeader = Get-ChildItem -Path $d3dxExtract -Filter "d3dx9.h" -File -Recurse | Select-Object -First 1
+          $d3dxLibrary = Get-ChildItem -Path $d3dxExtract -Filter "d3dx9.lib" -File -Recurse |
+            Where-Object { $_.FullName -match "(?i)(x86|win32)" } |
+            Select-Object -First 1
+          if (-not $d3dxHeader) { throw "Official D3DX9 header d3dx9.h was not found in the NuGet package" }
+          if (-not $d3dxLibrary) {
+            $availableLibraries = Get-ChildItem -Path $d3dxExtract -Filter "*.lib" -File -Recurse |
+              Select-Object -ExpandProperty FullName
+            throw "Official Win32 d3dx9.lib was not found. Package libraries: $($availableLibraries -join '; ')"
+          }
+          Copy-Item (Join-Path $d3dxHeader.Directory.FullName "*") (Join-Path $contrib "SDK\Include") -Recurse -Force
+          Copy-Item $d3dxLibrary.FullName (Join-Path $contrib "SDK\Lib\d3dx9.lib") -Force
 
           "Staged Microsoft DirectShow Base Classes and official Microsoft D3DX9 headers/libraries" | Tee-Object -Append build-logs/network-dependencies.txt
 
