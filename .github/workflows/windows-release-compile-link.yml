@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/windows-release-compile-link.yml'
+      - 'WindowsClient/WindowsClient.vcxproj'
 
 permissions:
   contents: read
