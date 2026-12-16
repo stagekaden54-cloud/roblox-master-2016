@@ -3,9 +3,6 @@ name: BLOCK16 Windows Release Compile and Link
 on:
   workflow_dispatch:
 
-# Temporary: using GitHub-hosted runner so the job can run without the
-# self-hosted block16-vs2012 machine. Revert to self-hosted when that
-# runner is available again.
 permissions:
   contents: read
 
@@ -15,9 +12,9 @@ concurrency:
 
 jobs:
   release-compile-link:
-    name: Build WindowsClient Release (Win32) — unprotected raw binary
+    name: Release | Win32 (x86) — raw unprotected binary
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       BUILD_CONFIGURATION: Release
       BUILD_PLATFORM: Win32
@@ -28,66 +25,244 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Environment note (hosted runner)
+      - name: Locate Visual Studio MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install Microsoft Visual C++ 2012 Update 4 x86 runtime
         shell: pwsh
         run: |
-          Write-Host "Running on GitHub-hosted windows-2022."
-          Write-Host "This runner does NOT have VS2012/v110 or CONTRIB_PATH."
-          Write-Host "The compile step is expected to fail; we are collecting clear logs."
-          Write-Host "MSBuild version (if present):"
-          $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
-          if ($msbuild) {
-            & $msbuild.Source -version -nologo
-          } else {
-            Write-Host "msbuild.exe not found on PATH"
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "vcredist_2012_x86.exe"
+          $uri = "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe"
+          Invoke-WebRequest -Uri $uri -OutFile $installer
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "Visual C++ 2012 x86 redistributable signature is not valid or is not signed by Microsoft."
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList @("/install", "/quiet", "/norestart") -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Visual C++ 2012 x86 runtime installation failed with exit code $($process.ExitCode)."
+          }
+          foreach ($dll in @("MSVCP110.dll", "MSVCR110.dll")) {
+            $path = Join-Path $env:WINDIR "SysWOW64\$dll"
+            if (-not (Test-Path $path)) { throw "VC++ 2012 x86 runtime DLL was not installed: $path" }
           }
 
-      - name: Run dependency audit report
+      - name: Record environment
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+          "Runner: windows-2022" | Tee-Object build-logs/environment.txt
+          "Commit: $env:GITHUB_SHA" | Tee-Object -Append build-logs/environment.txt
+          "Config: $env:BUILD_CONFIGURATION | $env:BUILD_PLATFORM" | Tee-Object -Append build-logs/environment.txt
+          (Get-Command msbuild).Source | Tee-Object -Append build-logs/environment.txt
+          msbuild -version -nologo | Tee-Object -Append build-logs/environment.txt
+
+      - name: Restore Boost 1.56 and zlib layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = Join-Path $env:RUNNER_TEMP "legacy-contrib"
+          New-Item -ItemType Directory -Force -Path $contrib | Out-Null
+          "CONTRIB_PATH=$contrib" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          $boostZip = Join-Path $env:RUNNER_TEMP "boost_1_56_0.zip"
+          Invoke-WebRequest -Uri "https://archives.boost.io/release/1.56.0/source/boost_1_56_0.zip" -OutFile $boostZip
+          $expected = "be168dd499a4929bb9e4ce8b3fc9d6d08a9d1ac2da9f51e70d1945f4acb23041"
+          $actual = (Get-FileHash -Path $boostZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Boost archive SHA256 mismatch: $actual" }
+
+          $boostExtract = Join-Path $env:RUNNER_TEMP "boost-extract"
+          Expand-Archive -Path $boostZip -DestinationPath $boostExtract -Force
+          $boostTarget = Join-Path $contrib "boost_1_56_0"
+          Move-Item (Join-Path $boostExtract "boost_1_56_0") $boostTarget
+
+          $boostUserConfig = Join-Path $boostTarget "boost\config\user.hpp"
+          @"
+#pragma once
+#define ROBLOX_BOOST_CONFIGS
+"@ | Set-Content -Path $boostUserConfig -Encoding ascii
+
+          $boostFposConfig = Join-Path $boostTarget "boost\iostreams\detail\config\fpos.hpp"
+          $fposText = (Get-Content -Path $boostFposConfig -Raw) -replace "`r`n", "`n"
+          $oldFposCondition = '# if (defined(_YVALS) || defined(_CPPLIB_VER)) && !defined(__SGI_STL_PORT) && \' + "`n" + '     !defined(_STLPORT_VERSION) && !defined(__QNX__)' + "`n"
+          $newFposCondition = '# if (defined(_YVALS) || defined(_CPPLIB_VER)) && !defined(__SGI_STL_PORT) && \' + "`n" + '     !defined(_STLPORT_VERSION) && !defined(__QNX__) && \' + "`n" + '     !(defined(BOOST_MSVC) && _MSVC_STL_VERSION >= 141)' + "`n"
+          if (-not $fposText.Contains($oldFposCondition)) {
+            throw "Boost 1.56 fpos configuration did not match expected upstream patch context."
+          }
+          Set-Content -Path $boostFposConfig -Value ($fposText.Replace($oldFposCondition, $newFposCondition)) -Encoding ascii
+          New-Item -ItemType Directory -Force -Path (Join-Path $boostTarget "include") | Out-Null
+          New-Item -ItemType Junction -Path (Join-Path $boostTarget "include\boost") -Target (Join-Path $boostTarget "boost") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $boostTarget "stage\lib") | Out-Null
+
+          $zlibTarget = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8"
+          $zlibInclude = Join-Path $zlibTarget "include\zlib"
+          $zlibLib = Join-Path $zlibTarget "lib"
+          New-Item -ItemType Directory -Force -Path $zlibInclude,$zlibLib | Out-Null
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "zlib\*") $zlibInclude -Recurse -Force
+          if (Test-Path (Join-Path $env:GITHUB_WORKSPACE "zlib\zlib.lib")) {
+            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "zlib\zlib.lib") $zlibLib -Force
+          }
+          "Boost and zlib layout ready under $contrib" | Tee-Object build-logs/boost-zlib.txt
+
+      - name: Restore SDL 2.0.4 headers and import library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "SDL2-devel-2.0.4-VC.zip"
+          Invoke-WebRequest -Uri "https://www.libsdl.org/release/SDL2-devel-2.0.4-VC.zip" -OutFile $archive
+          $extract = Join-Path $env:RUNNER_TEMP "sdl-2.0.4-extract"
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $header = Get-ChildItem -Path $extract -Filter "SDL_scancode.h" -Recurse -File | Select-Object -First 1
+          if (-not $header) { throw "SDL2 2.0.4 archive missing SDL_scancode.h" }
+          $sdlInclude = Join-Path $env:RUNNER_TEMP "legacy-contrib\SDL2.0.4\include"
+          New-Item -ItemType Directory -Force -Path $sdlInclude | Out-Null
+          Copy-Item (Join-Path $header.Directory.FullName "*") $sdlInclude -Recurse -Force
+          $repoLib = Join-Path $env:GITHUB_WORKSPACE "SDL2\Win\2.0.4\SDL2.lib"
+          if (-not (Test-Path $repoLib)) { throw "Missing checked-in SDL2.lib at $repoLib" }
+          $sdlLibDir = Join-Path $env:RUNNER_TEMP "legacy-contrib\SDL2\VisualC\Win32\Release"
+          New-Item -ItemType Directory -Force -Path $sdlLibDir | Out-Null
+          Copy-Item $repoLib (Join-Path $sdlLibDir "SDL2.lib") -Force
+          "SDL staged" | Tee-Object build-logs/sdl-dependency.txt
+
+      - name: Build OpenSSL 1.0.2u and zlib (Win32 Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = $env:CONTRIB_PATH
+          if ([string]::IsNullOrWhiteSpace($contrib)) { throw "CONTRIB_PATH was not set" }
+
+          $networkRoot = Join-Path $env:RUNNER_TEMP "legacy-network-deps"
+          $opensslRoot = Join-Path $networkRoot "openssl1_0-win-build"
+          $zlibRoot = Join-Path $networkRoot "zlib-win-build"
+          New-Item -ItemType Directory -Force -Path $networkRoot | Out-Null
+
+          git clone --filter=blob:none --no-checkout https://github.com/kiyolee/openssl1_0-win-build.git $opensslRoot
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL source clone failed" }
+          git -C $opensslRoot checkout --detach dcd4ba976135542b74e65e96da45ff62693abdec
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL pin checkout failed" }
+
+          git clone --filter=blob:none --no-checkout https://github.com/kiyolee/zlib-win-build.git $zlibRoot
+          if ($LASTEXITCODE -ne 0) { throw "zlib source clone failed" }
+          git -C $zlibRoot checkout --detach 92c8faa3abc5d6a7965271ba397e7decec485912
+          if ($LASTEXITCODE -ne 0) { throw "zlib pin checkout failed" }
+
+          if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            $env:Path = "$env:Path;C:\Program Files\NASM"
+          }
+          $env:PERL = "perl.exe"
+          $env:NASM = "nasm.exe"
+
+          $zlibOut = Join-Path $zlibRoot "build-VS2022\Release"
+          New-Item -ItemType Directory -Force -Path $zlibOut | Out-Null
+          $zlibSolution = Join-Path $zlibRoot "build-VS2022\zlib.sln"
+          $zlibOutArg = $zlibOut.TrimEnd('\') + '\'
+          & msbuild.exe $zlibSolution /t:libz-static /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg" /m /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "zlib Release build failed: $LASTEXITCODE" }
+          $zlibLibrary = Get-ChildItem -Path $zlibOut -Filter "*.lib" -File -Recurse | Select-Object -First 1
+          if (-not $zlibLibrary) { throw "zlib Release build produced no .lib" }
+          $zlibTargetLib = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8\lib"
+          New-Item -ItemType Directory -Force -Path $zlibTargetLib | Out-Null
+          Copy-Item $zlibLibrary.FullName (Join-Path $zlibTargetLib "zlib.lib") -Force
+
+          $opensslOut = Join-Path $opensslRoot "build-VS2022\Win32\Release"
+          New-Item -ItemType Directory -Force -Path $opensslOut | Out-Null
+          $opensslSolution = Join-Path $opensslRoot "build-VS2022\openssl1_0-lite.sln"
+          $opensslOutArg = $opensslOut.TrimEnd('\') + '\'
+          & msbuild.exe $opensslSolution "/t:libeay32-static;ssleay32-static" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$opensslOutArg" /m /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL Release build failed: $LASTEXITCODE" }
+
+          $cryptoLibrary = Get-ChildItem -Path $opensslOut -Filter "*libeay32*.lib" -File -Recurse | Select-Object -First 1
+          $sslLibrary = Get-ChildItem -Path $opensslOut -Filter "*ssleay32*.lib" -File -Recurse | Select-Object -First 1
+          $opensslHeaders = Join-Path $opensslOut "include\openssl"
+          if (-not $cryptoLibrary -or -not $sslLibrary) { throw "OpenSSL did not produce libeay32/ssleay32" }
+          if (-not (Test-Path (Join-Path $opensslHeaders "ssl.h"))) { throw "OpenSSL headers missing" }
+
+          $opensslTarget = Join-Path $contrib "openssl"
+          $opensslOut32 = Join-Path $opensslTarget "out32"
+          $opensslIncludeTarget = Join-Path $opensslTarget "include\openssl"
+          New-Item -ItemType Directory -Force -Path $opensslOut32,$opensslIncludeTarget | Out-Null
+          Copy-Item (Join-Path $opensslHeaders "*") $opensslIncludeTarget -Recurse -Force
+          Copy-Item $cryptoLibrary.FullName (Join-Path $opensslOut32 "libeay32.lib") -Force
+          Copy-Item $sslLibrary.FullName (Join-Path $opensslOut32 "ssleay32.lib") -Force
+          "OpenSSL + zlib Release staged" | Tee-Object build-logs/network-dependencies.txt
+
+      - name: Stage repo-local libraries (FMOD, curl stubs if present)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = $env:CONTRIB_PATH
+          $curlLibDir = Join-Path $contrib "windows\x86\curl\curl-7.43.0\lib"
+          New-Item -ItemType Directory -Force -Path $curlLibDir | Out-Null
+          $candidates = @(
+            (Join-Path $env:GITHUB_WORKSPACE "curl\VS2010\libcurl_a.lib"),
+            (Join-Path $env:GITHUB_WORKSPACE "curl\libcurl_a.lib")
+          )
+          $found = $false
+          foreach ($c in $candidates) {
+            if (Test-Path $c) {
+              Copy-Item $c (Join-Path $curlLibDir "libcurl_a.lib") -Force
+              "Staged curl: $c" | Tee-Object -Append build-logs/network-dependencies.txt
+              $found = $true
+              break
+            }
+          }
+          if (-not $found) {
+            "WARNING: libcurl_a.lib not found in repo; link may fail until curl is staged" | Tee-Object -Append build-logs/network-dependencies.txt
+          }
+          # Empty placeholder dirs the project may probe
+          foreach ($rel in @("SDK\Lib", "SDK\Include", "DSBaseClasses\Lib", "DSBaseClasses\Sources", "VMProtectWin_2.13", "VMProtectWin_2.13\lib")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
+          }
+
+      - name: Run static prerequisite audit
         shell: pwsh
         run: |
           ./scripts/Check-WindowsClientPrerequisites.ps1 -ReportPath "$env:RUNNER_TEMP/release-prerequisites-report.md"
         continue-on-error: true
 
-      - name: Build WindowsClient Release (compile/link only)
+      - name: Build WindowsClient Release (raw, no pre/post events)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $outputDirectory = Join-Path $env:RUNNER_TEMP "block16-release-compile-link"
           New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
-          # Skip legacy pre/post-build events on purpose.
-          # On a hosted runner this will almost certainly fail due to missing
-          # v110 toolset and CONTRIB_PATH dependencies — that is expected.
-          & msbuild.exe "WindowsClient/WindowsClient.vcxproj" `
+          # Hosted runner has VS2022/v143, not VS2012/v110. Override toolset for this job only.
+          # Pre/post events disabled: no CoreScriptConverter gate, no VMProtect packaging.
+          & msbuild.exe "WindowsClient\WindowsClient.vcxproj" `
             /m /nologo /verbosity:minimal /t:Build `
             /p:Configuration=$env:BUILD_CONFIGURATION `
             /p:Platform=$env:BUILD_PLATFORM `
+            /p:PlatformToolset=v143 `
             /p:PreBuildEventUseInBuild=false `
             /p:PostBuildEventUseInBuild=false `
             /p:BuildProjectReferences=false `
-            "/p:OutDir=$outputDirectory\"
+            "/p:OutDir=$outputDirectory\" `
+            /p:IntDir="$env:RUNNER_TEMP\block16-release-int\"
 
           if ($LASTEXITCODE -ne 0) {
-            throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE (expected on hosted runner without VS2012/CONTRIB_PATH)."
+            throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE"
           }
 
-          $legacyExe = Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe"
-          $block16Exe = Join-Path $outputDirectory "BLOCK16ClientRaw.exe"
-
-          if (Test-Path -LiteralPath $legacyExe -PathType Leaf) {
-            Copy-Item -LiteralPath $legacyExe -Destination $block16Exe -Force
-            Write-Host "Produced legacy-named binary and copied to BLOCK16ClientRaw.exe"
-          } elseif (Test-Path -LiteralPath $block16Exe -PathType Leaf) {
-            Write-Host "Produced BLOCK16ClientRaw.exe directly"
-          } else {
+          $candidates = @(
+            (Join-Path $outputDirectory "BLOCK16Client.exe"),
+            (Join-Path $outputDirectory "BLOCK16ClientRaw.exe"),
+            (Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe")
+          )
+          $exe = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $exe) {
             Get-ChildItem -LiteralPath $outputDirectory -ErrorAction SilentlyContinue | Format-Table Name, Length
-            throw "MSBuild reported success but neither RobloxPlayerBetaRaw.exe nor BLOCK16ClientRaw.exe was found."
+            throw "MSBuild succeeded but no client EXE was found in $outputDirectory"
           }
 
-          $size = (Get-Item -LiteralPath $block16Exe).Length
-          Write-Host "Compile/link output verified: $block16Exe ($size bytes)"
+          $final = Join-Path $outputDirectory "BLOCK16Client.exe"
+          if ($exe -ne $final) { Copy-Item -LiteralPath $exe -Destination $final -Force }
+          $size = (Get-Item -LiteralPath $final).Length
+          "Release raw binary: $final ($size bytes)" | Tee-Object build-logs/release-output.txt
 
-      - name: Upload compile/link output and audit report
+      - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -95,21 +270,24 @@ jobs:
           path: |
             ${{ runner.temp }}/block16-release-compile-link/**
             ${{ runner.temp }}/release-prerequisites-report.md
+            build-logs/**
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
 
       - name: Summary
         if: always()
         shell: pwsh
         run: |
-          $summary = @()
-          $summary += "### BLOCK16 Windows Release Compile/Link"
-          $summary += ""
-          $summary += "- Runner: **GitHub-hosted windows-2022** (temporary)"
-          $summary += "- Configuration: **Release | Win32**"
-          $summary += "- Pre/Post build events: **disabled** (raw binary only)"
-          $summary += "- Protection (VMProtect): **not applied**"
-          $summary += ""
-          $summary += "This run uses a hosted runner so it can execute without the self-hosted machine."
-          $summary += "A real successful Release build still requires the `block16-vs2012` self-hosted runner with VS2012 and CONTRIB_PATH."
-          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          @(
+            "### BLOCK16 Windows Release (raw)"
+            ""
+            "- Runner: **windows-2022** (hosted)"
+            "- Configuration: **Release | Win32**"
+            "- Toolset override: **v143** (project file still declares v110)"
+            "- Pre/Post build events: **disabled**"
+            "- VMProtect: **not applied**"
+            "- Output name: **BLOCK16Client.exe**"
+            ""
+            "Dependency staging mirrors the successful Debug workflow (Boost, SDL, OpenSSL, zlib)."
+            "If the link step fails, download the artifact logs and open an issue/comment with the MSBuild error."
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
