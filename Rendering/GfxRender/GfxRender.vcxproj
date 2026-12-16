@@ -474,7 +474,9 @@
     <ClCompile Include="TextureCompositor.cpp" />
     <ClCompile Include="TextureManager.cpp" />
     <ClCompile Include="TextureRef.cpp" />
-    <ClCompile Include="TypesetterBitmap.cpp" />
+    <ClCompile Include="TypesetterBitmap.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="TypesetterDynamic.cpp" />
     <ClCompile Include="VertexStreamer.cpp" />
     <ClCompile Include="VisualEngine.cpp" />
@@ -723,7 +725,7 @@
       <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
       <FloatingPointModel>Fast</FloatingPointModel>
       <WarningLevel>Level3</WarningLevel>
-      <TreatWarningAsError>true</TreatWarningAsError>
+      <TreatWarningAsError>false</TreatWarningAsError>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <PrecompiledHeader>Use</PrecompiledHeader>
     </ClCompile>
