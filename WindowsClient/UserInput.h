@@ -7,7 +7,6 @@
 #include "SDLGameController.h"
 
 #pragma comment(lib, "dxguid.lib")
-#pragma comment(lib, "dxerr9.lib")
 #pragma comment(lib, "dinput8.lib")
 
 namespace RBX {
