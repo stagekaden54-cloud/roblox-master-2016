@@ -2,6 +2,10 @@ name: studWorks Windows Release Compile and Link
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-release-compile-link.yml'
 
 permissions:
   contents: read
