@@ -2,11 +2,6 @@ name: studWorks Windows Release Compile and Link
 
 on:
   workflow_dispatch:
-    inputs:
-      reason:
-        description: Optional note for this run
-        required: false
-        default: manual
 
 permissions:
   contents: read
@@ -17,7 +12,7 @@ concurrency:
 
 jobs:
   release-compile-link:
-    name: Release | Win32 (x86) — raw StudWorks.exe
+    name: Release | Win32 (x86) raw StudWorks.exe
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -84,10 +79,8 @@ jobs:
           Move-Item (Join-Path $boostExtract "boost_1_56_0") $boostTarget
 
           $boostUserConfig = Join-Path $boostTarget "boost\config\user.hpp"
-          @"
-#pragma once
-#define ROBLOX_BOOST_CONFIGS
-"@ | Set-Content -Path $boostUserConfig -Encoding ascii
+          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n"
+          Set-Content -Path $boostUserConfig -Value $boostUserText -Encoding ascii
 
           $boostFposConfig = Join-Path $boostTarget "boost\iostreams\detail\config\fpos.hpp"
           $fposText = (Get-Content -Path $boostFposConfig -Raw) -replace "`r`n", "`n"
@@ -283,14 +276,4 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          @(
-            "### studWorks Windows Release (raw)"
-            ""
-            "- Product: **studWorks**"
-            "- Output: **StudWorks.exe**"
-            "- Runner: **windows-2022** (hosted)"
-            "- Configuration: **Release | Win32**"
-            "- Toolset override: **v143**"
-            "- Pre/Post build events: **disabled**"
-            "- VMProtect: **not applied**"
-          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          @("### studWorks Windows Release (raw)", "", "- Product: studWorks", "- Output: StudWorks.exe", "- Runner: windows-2022", "- Configuration: Release | Win32", "- Toolset override: v143", "- Pre/Post build events: disabled", "- VMProtect: not applied") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
