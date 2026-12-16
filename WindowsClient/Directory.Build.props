@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  studWorks product naming.
+  Auto-imported by MSBuild for projects under WindowsClient/.
+  Forces the client output base name to StudWorks (StudWorks.exe).
+-->
+<Project>
+  <PropertyGroup>
+    <TargetName>StudWorks</TargetName>
+    <TargetFileName>StudWorks.exe</TargetFileName>
+  </PropertyGroup>
+</Project>

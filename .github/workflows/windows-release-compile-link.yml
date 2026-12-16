@@ -1,4 +1,4 @@
-name: BLOCK16 Windows Release Compile and Link
+name: studWorks Windows Release Compile and Link
 
 on:
   workflow_dispatch:
@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: block16-windows-release-${{ github.ref }}
+  group: studworks-windows-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release-compile-link:
-    name: Release | Win32 (x86) — raw unprotected binary
+    name: Release | Win32 (x86) — raw StudWorks.exe
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -52,7 +52,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build-logs | Out-Null
-          "Runner: windows-2022" | Tee-Object build-logs/environment.txt
+          "Product: studWorks" | Tee-Object build-logs/environment.txt
+          "Runner: windows-2022" | Tee-Object -Append build-logs/environment.txt
           "Commit: $env:GITHUB_SHA" | Tee-Object -Append build-logs/environment.txt
           "Config: $env:BUILD_CONFIGURATION | $env:BUILD_PLATFORM" | Tee-Object -Append build-logs/environment.txt
           (Get-Command msbuild).Source | Tee-Object -Append build-logs/environment.txt
@@ -211,7 +212,6 @@ jobs:
           if (-not $found) {
             "WARNING: libcurl_a.lib not found in repo; link may fail until curl is staged" | Tee-Object -Append build-logs/network-dependencies.txt
           }
-          # Empty placeholder dirs the project may probe
           foreach ($rel in @("SDK\Lib", "SDK\Include", "DSBaseClasses\Lib", "DSBaseClasses\Sources", "VMProtectWin_2.13", "VMProtectWin_2.13\lib")) {
             New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
           }
@@ -226,27 +226,29 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $outputDirectory = Join-Path $env:RUNNER_TEMP "block16-release-compile-link"
+          $outputDirectory = Join-Path $env:RUNNER_TEMP "studworks-release-compile-link"
           New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
-          # Hosted runner has VS2022/v143, not VS2012/v110. Override toolset for this job only.
-          # Pre/post events disabled: no CoreScriptConverter gate, no VMProtect packaging.
+          # Hosted runner: v143 override. Product name: StudWorks.
+          # Pre/post off: no CoreScriptConverter gate, no VMProtect.
           & msbuild.exe "WindowsClient\WindowsClient.vcxproj" `
             /m /nologo /verbosity:minimal /t:Build `
             /p:Configuration=$env:BUILD_CONFIGURATION `
             /p:Platform=$env:BUILD_PLATFORM `
             /p:PlatformToolset=v143 `
+            /p:TargetName=StudWorks `
             /p:PreBuildEventUseInBuild=false `
             /p:PostBuildEventUseInBuild=false `
             /p:BuildProjectReferences=false `
             "/p:OutDir=$outputDirectory\" `
-            /p:IntDir="$env:RUNNER_TEMP\block16-release-int\"
+            /p:IntDir="$env:RUNNER_TEMP\studworks-release-int\"
 
           if ($LASTEXITCODE -ne 0) {
             throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE"
           }
 
           $candidates = @(
+            (Join-Path $outputDirectory "StudWorks.exe"),
             (Join-Path $outputDirectory "BLOCK16Client.exe"),
             (Join-Path $outputDirectory "BLOCK16ClientRaw.exe"),
             (Join-Path $outputDirectory "RobloxPlayerBetaRaw.exe")
@@ -257,7 +259,7 @@ jobs:
             throw "MSBuild succeeded but no client EXE was found in $outputDirectory"
           }
 
-          $final = Join-Path $outputDirectory "BLOCK16Client.exe"
+          $final = Join-Path $outputDirectory "StudWorks.exe"
           if ($exe -ne $final) { Copy-Item -LiteralPath $exe -Destination $final -Force }
           $size = (Get-Item -LiteralPath $final).Length
           "Release raw binary: $final ($size bytes)" | Tee-Object build-logs/release-output.txt
@@ -266,9 +268,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: block16-windows-release-compile-link
+          name: studworks-windows-release-compile-link
           path: |
-            ${{ runner.temp }}/block16-release-compile-link/**
+            ${{ runner.temp }}/studworks-release-compile-link/**
             ${{ runner.temp }}/release-prerequisites-report.md
             build-logs/**
           if-no-files-found: warn
@@ -279,15 +281,15 @@ jobs:
         shell: pwsh
         run: |
           @(
-            "### BLOCK16 Windows Release (raw)"
+            "### studWorks Windows Release (raw)"
             ""
+            "- Product: **studWorks**"
+            "- Output: **StudWorks.exe**"
             "- Runner: **windows-2022** (hosted)"
             "- Configuration: **Release | Win32**"
-            "- Toolset override: **v143** (project file still declares v110)"
+            "- Toolset override: **v143** (project file still declares v110 for PC builds)"
             "- Pre/Post build events: **disabled**"
-            "- VMProtect: **not applied**"
-            "- Output name: **BLOCK16Client.exe**"
+            "- VMProtect: **not applied** (enable on PC later)"
             ""
-            "Dependency staging mirrors the successful Debug workflow (Boost, SDL, OpenSSL, zlib)."
-            "If the link step fails, download the artifact logs and open an issue/comment with the MSBuild error."
+            "If the link step fails, download the artifact logs and share the MSBuild error."
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8
