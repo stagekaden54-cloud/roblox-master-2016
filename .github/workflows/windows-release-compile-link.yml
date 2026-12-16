@@ -191,7 +191,7 @@ jobs:
           Copy-Item $sslLibrary.FullName (Join-Path $opensslOut32 "ssleay32.lib") -Force
           "OpenSSL + zlib Release staged" | Tee-Object build-logs/network-dependencies.txt
 
-      - name: Stage curl, placeholder dirs, and CI header stubs
+      - name: Stage curl, DirectShow Base Classes, and CI headers
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -214,12 +214,39 @@ jobs:
           if (-not $found) {
             "WARNING: libcurl_a.lib not found in repo; link may fail until curl is staged" | Tee-Object -Append build-logs/network-dependencies.txt
           }
+
           foreach ($rel in @("SDK\Lib", "SDK\Include", "DSBaseClasses\Lib", "DSBaseClasses\Sources", "VMProtectWin_2.13", "VMProtectWin_2.13\lib")) {
             New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
           }
 
-          # CI-only stubs so Release can compile without real VMProtect / DirectShow / D3DX SDKs.
-          # Real VMProtect stays for PC builds; these are no-ops for hosted link smoke tests.
+          # Use Microsoft's actual DirectShow Base Classes; a minimal streams.h
+          # placeholder cannot provide CSource, CMediaType, CAutoLock, and related APIs.
+          $dsRoot = Join-Path $env:RUNNER_TEMP "windows-classic-samples"
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/Windows-classic-samples.git $dsRoot
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Windows-classic-samples clone failed" }
+          git -C $dsRoot checkout --detach 434f6002bdf9cf9829406c3ff2b33387982d6168
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes source pin checkout failed" }
+
+          $dsSource = Join-Path $dsRoot "Samples\Win7Samples\multimedia\directshow\baseclasses"
+          $dsTarget = Join-Path $contrib "DSBaseClasses\Sources"
+          if (-not (Test-Path (Join-Path $dsSource "streams.h"))) { throw "Microsoft DirectShow streams.h was not found" }
+          Copy-Item (Join-Path $dsSource "*") $dsTarget -Recurse -Force
+
+          # Upgrade Microsoft's legacy VS2005 project, then build the real Win32 Release library.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $devenv = & $vswhere -latest -products * -find "Common7\IDE\devenv.com" | Select-Object -First 1
+          if (-not $devenv -or -not (Test-Path $devenv)) { throw "Visual Studio devenv.com is required to upgrade DirectShow Base Classes" }
+          $dsSolution = Join-Path $dsSource "baseclasses.sln"
+          & $devenv $dsSolution /Upgrade
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes solution upgrade failed: $LASTEXITCODE" }
+
+          $dsOut = Join-Path $contrib "DSBaseClasses\Lib"
+          New-Item -ItemType Directory -Force -Path $dsOut | Out-Null
+          & msbuild.exe $dsSolution /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOut\" 
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes Release library build failed: $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $dsOut "strmbase.lib"))) { throw "DirectShow Base Classes did not produce strmbase.lib" }
+
+          # CI-only VMProtect and legacy D3DX header stubs; actual protection is not replaced in PC builds.
           $vmpHeader = Join-Path $contrib "VMProtectWin_2.13\VMProtectSDK.h"
           @(
             '#pragma once',
@@ -250,13 +277,6 @@ jobs:
             '#endif'
           ) | Set-Content -Path $vmpHeader -Encoding ascii
 
-          $streams = Join-Path $contrib "DSBaseClasses\Sources\streams.h"
-          @(
-            '#pragma once',
-            '/* CI stub: DirectShow base classes not present on hosted runner */',
-            '#include <windows.h>'
-          ) | Set-Content -Path $streams -Encoding ascii
-
           $d3dx = Join-Path $contrib "SDK\Include\d3dx9.h"
           @(
             '#pragma once',
@@ -264,7 +284,7 @@ jobs:
             '#include <d3d9.h>'
           ) | Set-Content -Path $d3dx -Encoding ascii
 
-          "Staged CI stubs: VMProtectSDK.h, streams.h, d3dx9.h" | Tee-Object -Append build-logs/network-dependencies.txt
+          "Staged Microsoft DirectShow Base Classes and CI-only headers" | Tee-Object -Append build-logs/network-dependencies.txt
 
       - name: Run static prerequisite audit
         shell: pwsh
