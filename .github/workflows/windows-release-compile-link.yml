@@ -278,14 +278,20 @@ jobs:
             '#endif'
           ) | Set-Content -Path $vmpHeader -Encoding ascii
 
-          $d3dx = Join-Path $contrib "SDK\Include\d3dx9.h"
-          @(
-            '#pragma once',
-            '/* CI stub: legacy D3DX9 headers not present on hosted runner */',
-            '#include <d3d9.h>'
-          ) | Set-Content -Path $d3dx -Encoding ascii
+          # Restore the real legacy D3DX9 headers and x86 import libraries.
+          # Microsoft.DXSDK.D3DX is the official NuGet package matching the June 2010 SDK.
+          $d3dxPackage = Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.nupkg"
+          $d3dxExtract = Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.dxsdk.d3dx/9.29.952.8/microsoft.dxsdk.d3dx.9.29.952.8.nupkg" -OutFile $d3dxPackage
+          Expand-Archive -LiteralPath $d3dxPackage -DestinationPath $d3dxExtract -Force
+          $d3dxInclude = Join-Path $d3dxExtract "build\native\include"
+          $d3dxLib = Join-Path $d3dxExtract "build\native\lib\x86"
+          if (-not (Test-Path (Join-Path $d3dxInclude "d3dx9.h"))) { throw "Official D3DX9 headers were not found in the NuGet package" }
+          if (-not (Test-Path (Join-Path $d3dxLib "d3dx9.lib"))) { throw "Official x86 d3dx9.lib was not found in the NuGet package" }
+          Copy-Item (Join-Path $d3dxInclude "*") (Join-Path $contrib "SDK\Include") -Recurse -Force
+          Copy-Item (Join-Path $d3dxLib "*.lib") (Join-Path $contrib "SDK\Lib") -Force
 
-          "Staged Microsoft DirectShow Base Classes and CI-only headers" | Tee-Object -Append build-logs/network-dependencies.txt
+          "Staged Microsoft DirectShow Base Classes and official Microsoft D3DX9 headers/libraries" | Tee-Object -Append build-logs/network-dependencies.txt
 
       - name: Run static prerequisite audit
         shell: pwsh
