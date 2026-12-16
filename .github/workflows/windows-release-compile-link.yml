@@ -305,11 +305,10 @@ jobs:
             /p:Configuration=$env:BUILD_CONFIGURATION `
             /p:Platform=$env:BUILD_PLATFORM `
             /p:PlatformToolset=v143 `
-            /p:TargetName=StudWorks `
             /p:TreatWarningAsError=false `
             /p:PreBuildEventUseInBuild=false `
             /p:PostBuildEventUseInBuild=false `
-            /p:BuildProjectReferences=false `
+            /p:BuildProjectReferences=true `
             "/p:OutDir=$outputDirectory\" `
             /p:IntDir="$env:RUNNER_TEMP\studworks-release-int\"
 
