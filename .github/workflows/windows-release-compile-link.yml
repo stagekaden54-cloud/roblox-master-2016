@@ -218,6 +218,26 @@ jobs:
           $w3cTarget = Join-Path $contrib "w3c-libwww-5.4.0"
           if (Test-Path $w3cTarget) { Remove-Item $w3cTarget -Recurse -Force }
           Copy-Item $w3cRoot $w3cTarget -Recurse -Force
+
+          # The upstream Windows libwww configuration enables optional POSIX
+          # regular-expression support, but its GNU regex header/library/DLL
+          # are not part of the source archive or this MSVC build. Roblox does
+          # not require libwww's regex-based proxy/rule matching, so disable
+          # that optional feature rather than supplying a fake POSIX regex header.
+          $w3cWindowsConfig = Join-Path $w3cTarget "Library\src\windows\config.h"
+          if (-not (Test-Path -LiteralPath $w3cWindowsConfig -PathType Leaf)) {
+            throw "W3C libwww Windows config.h was not staged"
+          }
+          $w3cConfigText = Get-Content -LiteralPath $w3cWindowsConfig -Raw
+          $w3cConfigText = $w3cConfigText -replace '(?m)^\s*#\s*define\s+HT_POSIX_REGEX\b[^\r\n]*', '/* HT_POSIX_REGEX disabled: GNU regex dependency is not staged for MSVC. */'
+          $w3cConfigText = $w3cConfigText -replace '(?m)^\s*#\s*define\s+HAVE_REGEX_H\b[^\r\n]*', '/* HAVE_REGEX_H disabled: no POSIX regex.h on MSVC. */'
+          if ($w3cConfigText -match '(?m)^\s*#\s*define\s+(HT_POSIX_REGEX|HAVE_REGEX_H)\b') {
+            throw "W3C libwww POSIX regex feature remained enabled after Windows configuration"
+          }
+          Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
+          "Disabled optional W3C libwww POSIX regex support for MSVC (no GNU regex dependency)" |
+            Tee-Object -Append build-logs/network-dependencies.txt
+
           foreach ($source in @("HTList.c", "HTTrace.c", "HTMemory.c", "HTParse.c", "HTString.c")) {
             if (-not (Test-Path (Join-Path $w3cTarget "Library\src\$source"))) {
               throw "W3C libwww source file was not staged: $source"
