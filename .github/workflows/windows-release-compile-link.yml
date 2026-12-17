@@ -199,23 +199,29 @@ jobs:
           $ErrorActionPreference = "Stop"
           $contrib = $env:CONTRIB_PATH
 
-          # Restore the exact cpp-netlib 0.11.0 source tree expected by
-          # boost.static.vcxproj (including libs/network/src/uri/uri.cpp).
-          $cppNetlibRoot = Join-Path $env:RUNNER_TEMP "cpp-netlib-0.11.0"
-          git clone --filter=blob:none --no-checkout https://github.com/cpp-netlib/cpp-netlib.git $cppNetlibRoot
-          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib source clone failed" }
-          # Fetch the tag explicitly, then detach at FETCH_HEAD. This avoids
-          # checkout parsing the tag ref as a path on the hosted Windows runner.
-          git -C $cppNetlibRoot fetch --depth 1 origin refs/tags/cpp-netlib-0.11.0
-          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 tag fetch failed" }
-          git -C $cppNetlibRoot checkout --detach FETCH_HEAD
-          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 detached checkout failed" }
-          $cppNetlibTarget = Join-Path $contrib "cpp-netlib-0.11.0-final"
-          if (-not (Test-Path (Join-Path $cppNetlibRoot "libs\network\src\uri\uri.cpp"))) {
-            throw "cpp-netlib 0.11.0 source is missing libs/network/src/uri/uri.cpp"
+          # Restore the official cpp-netlib 0.11.0 release source archive.
+          # The upstream Git tag is not available from the remote, so CI uses
+          # the archived upstream release instead of a missing refs/tags entry.
+          $cppNetlibArchive = Join-Path $env:RUNNER_TEMP "cpp-netlib_0.11.0.orig.tar.gz"
+          $cppNetlibExtract = Join-Path $env:RUNNER_TEMP "cpp-netlib-0.11.0-extract"
+          Invoke-WebRequest -Uri "https://archive.ubuntu.com/ubuntu/pool/universe/c/cpp-netlib/cpp-netlib_0.11.0.orig.tar.gz" -OutFile $cppNetlibArchive
+          if (-not (Test-Path $cppNetlibArchive) -or (Get-Item $cppNetlibArchive).Length -lt 1000000) {
+            throw "Official cpp-netlib 0.11.0 source archive download is missing or incomplete"
           }
+          New-Item -ItemType Directory -Force -Path $cppNetlibExtract | Out-Null
+          tar -xzf $cppNetlibArchive -C $cppNetlibExtract
+          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 source archive extraction failed" }
+          $cppNetlibSource = Get-ChildItem -Path $cppNetlibExtract -Filter "uri.cpp" -File -Recurse |
+            Where-Object { $_.FullName -match '[\\/]libs[\\/]network[\\/]src[\\/]uri[\\/]uri\.cpp$' } |
+            Select-Object -First 1
+          if (-not $cppNetlibSource) {
+            throw "cpp-netlib 0.11.0 archive is missing libs/network/src/uri/uri.cpp"
+          }
+          $cppNetlibRoot = $cppNetlibSource.Directory.Parent.Parent.Parent.Parent.FullName
+          $cppNetlibTarget = Join-Path $contrib "cpp-netlib-0.11.0-final"
+          if (Test-Path $cppNetlibTarget) { Remove-Item $cppNetlibTarget -Recurse -Force }
           Copy-Item $cppNetlibRoot $cppNetlibTarget -Recurse -Force
-          "Staged cpp-netlib 0.11.0 sources" | Tee-Object -Append build-logs/network-dependencies.txt
+          "Staged official cpp-netlib 0.11.0 release sources" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $curlLibDir = Join-Path $contrib "windows\x86\curl\curl-7.43.0\lib"
           New-Item -ItemType Directory -Force -Path $curlLibDir | Out-Null
