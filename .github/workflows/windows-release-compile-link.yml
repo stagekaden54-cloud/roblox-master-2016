@@ -8,6 +8,7 @@ on:
       - '.github/workflows/windows-release-compile-link.yml'
       - 'WindowsClient/**'
       - 'Rendering/**'
+      - 'Log/**'
 
 permissions:
   contents: read
