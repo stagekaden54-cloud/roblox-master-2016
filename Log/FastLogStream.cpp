@@ -82,6 +82,9 @@ namespace FLog
 		{
 			sockaddr_in sin = {};
 			sin.sin_family = AF_INET;
+			#ifdef _MSC_VER
+			#pragma warning(suppress : 4996) // Keep inet_addr for legacy Windows compatibility.
+			#endif
 			sin.sin_addr.s_addr = inet_addr(address);
 			sin.sin_port = htons(port);
 			
