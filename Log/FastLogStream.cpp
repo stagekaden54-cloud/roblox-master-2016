@@ -83,9 +83,13 @@ namespace FLog
 			sockaddr_in sin = {};
 			sin.sin_family = AF_INET;
 			#ifdef _MSC_VER
-			#pragma warning(suppress : 4996) // Keep inet_addr for legacy Windows compatibility.
+			#pragma warning(push)
+			#pragma warning(disable : 4996) // Keep inet_addr for legacy Windows compatibility.
 			#endif
 			sin.sin_addr.s_addr = inet_addr(address);
+			#ifdef _MSC_VER
+			#pragma warning(pop)
+			#endif
 			sin.sin_port = htons(port);
 			
             printf("LogStream: Connecting to %s:%d\n", address, port);
