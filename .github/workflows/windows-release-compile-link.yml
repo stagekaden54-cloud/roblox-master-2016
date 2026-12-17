@@ -204,8 +204,12 @@ jobs:
           $cppNetlibRoot = Join-Path $env:RUNNER_TEMP "cpp-netlib-0.11.0"
           git clone --filter=blob:none --no-checkout https://github.com/cpp-netlib/cpp-netlib.git $cppNetlibRoot
           if ($LASTEXITCODE -ne 0) { throw "cpp-netlib source clone failed" }
-          git -C $cppNetlibRoot checkout --detach refs/tags/cpp-netlib-0.11.0
-          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 tag checkout failed" }
+          # Fetch the tag explicitly, then detach at FETCH_HEAD. This avoids
+          # checkout parsing the tag ref as a path on the hosted Windows runner.
+          git -C $cppNetlibRoot fetch --depth 1 origin refs/tags/cpp-netlib-0.11.0
+          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 tag fetch failed" }
+          git -C $cppNetlibRoot checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 detached checkout failed" }
           $cppNetlibTarget = Join-Path $contrib "cpp-netlib-0.11.0-final"
           if (-not (Test-Path (Join-Path $cppNetlibRoot "libs\network\src\uri\uri.cpp"))) {
             throw "cpp-netlib 0.11.0 source is missing libs/network/src/uri/uri.cpp"
