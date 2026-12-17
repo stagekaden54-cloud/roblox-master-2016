@@ -21,7 +21,14 @@ namespace SystemUtil
     {
         OSVERSIONINFO osvi = {0};
         osvi.dwOSVersionInfoSize=sizeof(osvi);
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4996) // Preserve the legacy Windows version query.
+#endif
         GetVersionEx (&osvi);
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
         return RBX::format("%d.%d.%d.%d", osvi.dwOSVersionInfoSize, osvi.dwMajorVersion, osvi.dwMinorVersion, osvi.dwBuildNumber);
 	}
 
