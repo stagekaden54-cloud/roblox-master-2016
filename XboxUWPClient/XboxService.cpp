@@ -2290,11 +2290,8 @@ AccountAuthResult XboxPlatform::xboxAuthHttpHelper( const std::string& url, std:
 	{
 		//TODO: this needs some cleanup, maybe move the setting userId to another function?
 		Http http(url);
-		if(currentUser)
-		{
-			http.additionalHeaders["xbl-authz-actor-10"] = getXboxUserHash(currentUser);
-		}
-
+		// Studworks session cookies, not caller-supplied Xbox identity headers,
+		// authenticate requests to the webserver.
 		std::stringstream inputStream = std::stringstream(*response);
 		if(isPost)
         {
@@ -2304,7 +2301,7 @@ AccountAuthResult XboxPlatform::xboxAuthHttpHelper( const std::string& url, std:
         {
 			http.get(*response);
 		}
-		dprintf("xboxAuthHttpHelper Response: %s\n", response->c_str());
+		// Do not log response bodies: authentication responses may contain sensitive data.
 	}
 	catch (const RBX::http_status_error& e){
 		dprintf("Http status Error: %d : %s\n", e.statusCode, response->c_str());
@@ -2390,12 +2387,45 @@ static bool loadLiveBypassCredentials(std::string& username, std::string& passwo
 	}
 }
 
+static std::string jsonEscapeString(const std::string& value)
+{
+	std::string escaped;
+	for (unsigned char c : value)
+	{
+		switch (c)
+		{
+		case '"': escaped += "\\\""; break;
+		case '\\': escaped += "\\\\"; break;
+		case '\b': escaped += "\\b"; break;
+		case '\f': escaped += "\\f"; break;
+		case '\n': escaped += "\\n"; break;
+		case '\r': escaped += "\\r"; break;
+		case '\t': escaped += "\\t"; break;
+		default:
+			if (c < 0x20)
+			{
+				static const char hex[] = "0123456789abcdef";
+				escaped += "\\u00";
+				escaped += hex[(c >> 4) & 0x0f];
+				escaped += hex[c & 0x0f];
+			}
+			else
+			{
+				escaped += static_cast<char>(c);
+			}
+		}
+	}
+	return escaped;
+}
+
 int XboxPlatform::performAccountLink(const std::string& accountName, const std::string& password, std::string* response)
 {
-	dprintf("Attempting to AccountLink %s...\n", accountName);
+	dprintf("Attempting Studworks account sign-in...\n");
 
-	std::string url = kApiUrl + kXboxAccountLinkEndpoint;
-	url = url + "?username=" + accountName + "&password=" + password;
+	// Credentials are sent in an HTTPS JSON POST body, never in the URL.
+	std::string url = kApiUrl + "/login/v1";
+	*response = "{\\"username\\":\\"" + jsonEscapeString(accountName) +
+		"\\",\\"password\\":\\"" + jsonEscapeString(password) + "\\"}";
 	AccountAuthResult retval = xboxAuthHttpHelper(url, response, true);
 
 	if(retval ==  AccountAuth_Success){
@@ -2564,10 +2594,10 @@ bool XboxPlatform::tryLiveBypassAutoLogin()
 		return false;
 	}
 
-	dprintf("tryLiveBypassAutoLogin: for '%s'\n", username.c_str());
-	std::string url = kApiUrl + kXboxAccountLinkEndpoint;
-	url = url + "?username=" + username + "&password=" + password;
-	std::string response;
+	dprintf("tryLiveBypassAutoLogin: attempting saved Studworks credentials\n");
+	std::string url = kApiUrl + "/login/v1";
+	std::string response = "{\\"username\\":\\"" + jsonEscapeString(username) +
+		"\\",\\"password\\":\\"" + jsonEscapeString(password) + "\\"}";
 	AccountAuthResult linkResult = xboxAuthHttpHelper(url, &response, true);
 	if(linkResult != AccountAuth_Success)
 	{
