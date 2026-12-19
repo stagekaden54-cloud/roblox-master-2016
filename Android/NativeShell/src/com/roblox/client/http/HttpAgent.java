@@ -161,12 +161,9 @@ public class HttpAgent {
             response.setResponseBody(baos);
 
 		} catch (IOException e) {
-            Log.i(TAG, "readUrlToBytes:" + e.toString() );
-            Log.i(TAG, "url:" + url );
-            if( post != null )
-            {
-                Log.i(TAG, "post:" + post );
-            }
+            // Request bodies may contain passwords, session tokens, or other credentials.
+            // Do not log request URLs or bodies from this shared HTTP layer.
+            Log.w(TAG, "HTTP request failed (" + e.getClass().getSimpleName() + ")");
 			try {
 				// If there wasn't an input stream, there's a good chance there's an error stream
 				ByteArrayOutputStream baos = new ByteArrayOutputStream();
