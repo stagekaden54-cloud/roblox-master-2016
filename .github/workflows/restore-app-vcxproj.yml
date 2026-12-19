@@ -1,0 +1,23 @@
+name: Restore App.vcxproj
+on:
+  workflow_dispatch:
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore App.vcxproj from good commit
+        run: |
+          git checkout 6b82ba4b49b576f30892695aa9cf64a6e5494b6d -- App/App.vcxproj
+          git config user.name "studWorks CI"
+          git config user.email "ci@studworks.local"
+          git add App/App.vcxproj
+          git commit -m "Restore App.vcxproj from last good state (6b82ba4)
+
+Recover from accidental placeholder write during CI fix.
+Directory.Build.props remains in place to enforce TreatWarningAsError=false for Release."
+          git push origin HEAD:main
