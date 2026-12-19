@@ -204,7 +204,7 @@
 
 <!-- AboutController string  -->
 <string name="AboutWord"><![CDATA[About]]></string>
-<string name="LegalText"><![CDATA[ROBLOX, \'Online Building Toy\', characters, logos, names, and all related indicia are trademarks of ROBLOX Corporation Â©2015. US Patents 7,874,921. Patents pending. Contact us at info@freblx.com]]></string>
+<string name="LegalText"><![CDATA[StudWorks is an independent project and is not affiliated with Roblox Corporation. Third-party names and marks belong to their respective owners.]]></string>
 <string name="TermsOfService"><![CDATA[Terms of Service]]></string>
 <string name="LicensingAgreement"><![CDATA[Licensing Agreement]]></string>
 <string name="PrivacyPolicy"><![CDATA[Privacy Policy]]></string>
