@@ -2295,7 +2295,9 @@ AccountAuthResult XboxPlatform::xboxAuthHttpHelper( const std::string& url, std:
 		std::stringstream inputStream = std::stringstream(*response);
 		if(isPost)
         {
-			http.post(inputStream, Http::kContentTypeDefaultUnspecified, false, *response);
+			const std::string contentType = (url.find("/login/v1") != std::string::npos)
+				? "application/json" : Http::kContentTypeDefaultUnspecified;
+			http.post(inputStream, contentType, false, *response);
 		}
         else
         {
@@ -2304,7 +2306,10 @@ AccountAuthResult XboxPlatform::xboxAuthHttpHelper( const std::string& url, std:
 		// Do not log response bodies: authentication responses may contain sensitive data.
 	}
 	catch (const RBX::http_status_error& e){
-		dprintf("Http status Error: %d : %s\n", e.statusCode, response->c_str());
+		// Translate login failures into the legacy account-link result expected by the UI.
+		if (url.find("/login/v1") != std::string::npos && e.statusCode == 403)
+			*response = "InvalidCredentials";
+		dprintf("Http status Error: %d\n", e.statusCode);
 		return AccountAuth_HttpErrorDetected;
 	}
 	catch (Platform::COMException ^e){
@@ -2424,8 +2429,8 @@ int XboxPlatform::performAccountLink(const std::string& accountName, const std::
 
 	// Credentials are sent in an HTTPS JSON POST body, never in the URL.
 	std::string url = kApiUrl + "/login/v1";
-	*response = "{\\"username\\":\\"" + jsonEscapeString(accountName) +
-		"\\",\\"password\\":\\"" + jsonEscapeString(password) + "\\"}";
+	*response = "{\"username\":\"" + jsonEscapeString(accountName) +
+		"\",\"password\":\"" + jsonEscapeString(password) + "\"}";
 	AccountAuthResult retval = xboxAuthHttpHelper(url, response, true);
 
 	if(retval ==  AccountAuth_Success){
@@ -2596,8 +2601,8 @@ bool XboxPlatform::tryLiveBypassAutoLogin()
 
 	dprintf("tryLiveBypassAutoLogin: attempting saved Studworks credentials\n");
 	std::string url = kApiUrl + "/login/v1";
-	std::string response = "{\\"username\\":\\"" + jsonEscapeString(username) +
-		"\\",\\"password\\":\\"" + jsonEscapeString(password) + "\\"}";
+	std::string response = "{\"username\":\"" + jsonEscapeString(username) +
+		"\",\"password\":\"" + jsonEscapeString(password) + "\"}";
 	AccountAuthResult linkResult = xboxAuthHttpHelper(url, &response, true);
 	if(linkResult != AccountAuth_Success)
 	{
