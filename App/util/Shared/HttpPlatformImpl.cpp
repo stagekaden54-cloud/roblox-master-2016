@@ -599,6 +599,10 @@ public:
         // Setup our handle to share data.
         logCurlError("CURLOPT_SHARE", curl_easy_setopt(curl,  CURLOPT_SHARE, curlsh.get()));
 
+        // Enable libcurl's in-memory cookie engine. The shared CURLSH handle above
+        // carries Set-Cookie values across Http instances in this process.
+        logCurlError("CURLOPT_COOKIEFILE", curl_easy_setopt(curl, CURLOPT_COOKIEFILE, ""));
+
         // Setup URL to access.
         logCurlError("CURLOPT_URL", curl_easy_setopt(curl, CURLOPT_URL, url.c_str()));
 
