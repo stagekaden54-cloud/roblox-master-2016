@@ -25,7 +25,7 @@
 <string name="GroupsWord">Groups</string>
 <string name="LeaderboardsWord">Leaderboards</string>
 <string name="RateMeDialogTitle">Please rate this app</string>
-<string name="RateMeDialogMessage">We would really appreciate you rating ROBLOX on the Play store.</string>
+<string name="RateMeDialogMessage">We would really appreciate you rating StudWorks on the Play Store.</string>
 <string name="RateMeRateIt">Rate it</string>
 <string name="RateMeNever">Never</string>
 <string name="RateMeNotNow">Not now</string>
@@ -193,7 +193,7 @@
 <string name="MessagesWordPhone">MSGs</string>
 <string name="CommunityWord"><![CDATA[Community]]></string>
 <string name="YouAreCurrentlyLoggedInAs"><![CDATA[You are currently signed in as a guest]]></string>
-<string name="WelcomeToRoblox"><![CDATA[Welcome to ROBLOX!]]></string>
+<string name="WelcomeToRoblox"><![CDATA[Welcome to StudWorks!]]></string>
 <string name="SignupButton"><![CDATA[Sign up]]></string>
 <string name="LoginButton"><![CDATA[Login]]></string>
 <string name="YouMustLogin"><![CDATA[Create an account or sign in to access this feature.]]></string>
@@ -233,7 +233,7 @@
 	<!-- Button words -->
 	<string name="CancelWord"><![CDATA[Cancel]]></string>
 	<string name="LogoutWord"><![CDATA[Log Out]]></string>
-	<string name="RobloxWord"><![CDATA[ROBLOX]]></string>
+	<string name="RobloxWord"><![CDATA[StudWorks]]></string>
 	<string name="OkWord"><![CDATA[Ok]]></string>
 	
 	<!-- Bad user experience because place has too many xyz -->
@@ -260,9 +260,9 @@
 <string name="WaitForAnotherCatalogPurchase"><![CDATA[Please wait for some time before making Catalog purchase]]></string>
 
 <!-- App Rating Strings  -->
-<string name="RatingString"><![CDATA[If you enjoy using ROBLOX, would you please rate it? It wont take more than a minute. If you are having issues or problems, please email support at support@freblx.com.]]></string>
-<string name="RatingTitle"><![CDATA[Rate ROBLOX]]></string>
-<string name="RatingYesButton"><![CDATA[Rate ROBLOX]]></string>
+<string name="RatingString"><![CDATA[If you enjoy using StudWorks, would you please rate it? It won't take more than a minute.]]></string>
+<string name="RatingTitle"><![CDATA[Rate StudWorks]]></string>
+<string name="RatingYesButton"><![CDATA[Rate StudWorks]]></string>
 <string name="RatingNoThanksButton"><![CDATA[No, Thanks]]></string>
 <string name="RatingRemindMeLaterButton"><![CDATA[Remind me later]]></string>
 
@@ -270,22 +270,22 @@
 <string name="BuildWord"><![CDATA[Build]]></string>
 
 <!-- Cookies  -->
-<string name="CookiesClearedMessage"><![CDATA[Roblox Cookies are cleared]]></string>
+<string name="CookiesClearedMessage"><![CDATA[StudWorks cookies have been cleared]]></string>
 <string name="ClearCookiesWord"><![CDATA[Clear Cookies]]></string>
 
 <!-- Roblox Developer  -->
 <string name="RobloxDevSuccessfulPair"><![CDATA[Successfuly Paired with %s]]></string>
 <string name="RobloxDevPairFailure"><![CDATA[Did not pair with Studio, did you put in the right code?]]></string>
-<string name="RobloxDevPairFailureTimeout"><![CDATA[Could not find ROBLOX Studio. Please make sure you are on the same network as ROBLOX studio.]]></string>
+<string name="RobloxDevPairFailureTimeout"><![CDATA[Could not find StudWorks Studio. Please make sure you are on the same network as StudWorks Studio.]]></string>
 <string name="EnterHerePhrase"><![CDATA[Enter Here]]></string>
 <string name="PairWord"><![CDATA[Pair]]></string>
-<string name="RbxDevPairingInstructions"><![CDATA[Type your Rbx Dev Code (should be 4 numbers) from ROBLOX Studio to pair this device.]]></string>
-<string name="RbxDevWaiting"><![CDATA[Waiting for ROBLOX Studio Connection...]]></string>
-<string name="RbxDevConnectionCreated"><![CDATA[ROBLOX Studio connection created, waiting for setup...]]></string>
-<string name="RbxDevStudioFound"><![CDATA[ROBLOX Studio found, creating connection...]]></string>
+<string name="RbxDevPairingInstructions"><![CDATA[Type your StudWorks pairing code (4 digits) from StudWorks Studio to pair this device.]]></string>
+<string name="RbxDevWaiting"><![CDATA[Waiting for StudWorks Studio connection...]]></string>
+<string name="RbxDevConnectionCreated"><![CDATA[StudWorks Studio connection created, waiting for setup...]]></string>
+<string name="RbxDevStudioFound"><![CDATA[StudWorks Studio found, creating connection...]]></string>
 <string name="RbxDevFinalizing"><![CDATA[Finalizing some things...]]></string>
-<string name="RbxDevPressConnect"><![CDATA[Please press connect button when you have a server running on ROBLOX Studio.]]></string>
-<string name="UpgradeBodyString">Your version of ROBLOX is out of date and will not work properly. Taking you to the Google Play Store for an upgrade.</string>
+<string name="RbxDevPressConnect"><![CDATA[Please press Connect when you have a server running in StudWorks Studio.]]></string>
+<string name="UpgradeBodyString">Your version of StudWorks is out of date and may not work properly. Taking you to the Google Play Store for an update.</string>
 
 <!--  Facebook integration -->
 <string name="app_id">190191627665278</string>
@@ -296,10 +296,10 @@
 <string name="FriendsWord">Friends</string>
 <string name="SearchGamesWord">Search games...</string>
 <string name="SearchCatalogWord">Search catalog...</string>
-<string name="BannedMessageTemporary">You have been temporarily banned from ROBLOX. Please login via a browser for more information.</string>
-<string name="BannedMessagePermanent">You have been banned from ROBLOX permanently. Please login via a browser for more information.</string>
+<string name="BannedMessageTemporary">You have been temporarily suspended from StudWorks. Please login via a browser for more information.</string>
+<string name="BannedMessagePermanent">Your StudWorks account has been permanently suspended. Please login via a browser for more information.</string>
 <string name="BannedTitle">Account Unavailable</string>
-<string name="BannedFirstLine">Our content monitors have determined that your behavior at ROBLOX has been in violation of our Terms of Service. We will terminate your account if you do not abide by the rules.</string>
+<string name="BannedFirstLine">Our moderation team has determined that your activity on StudWorks violated the Terms of Service. We will terminate your account if you do not abide by the rules.</string>
 <string name="BannedReviewed">Reviewed: %s</string>
 <string name="BannedModeratorNote">Moderator Note: %s</string>
 <string name="BannedGuidelines"><![CDATA[Please abide by the <a href=\"https://en.help.freblx.com/hc/en-us/articles/203313410-ROBLOX-Rules-of-Conduct\">ROBLOX Community Guidelines</a> so that ROBLOX can be fun for users of all ages.]]></string>
@@ -313,7 +313,7 @@
 <string name="BannedWarning">Warning</string>
 <string name="BannedDelete">Account Deleted</string>
 <string name="BannedDeletedMessage">Your account has been terminated.</string>
-<string name="BannedDeletedFirstLine">Our content monitors have determined that your behavior at ROBLOX has been in violation of our Terms of Service.</string>
+<string name="BannedDeletedFirstLine">Our moderation team has determined that your activity on StudWorks violated the Terms of Service.</string>
 <string name="BannedDefault">Account Unavailable</string>
 
 <!-- Settings page -->
@@ -409,13 +409,13 @@
 <string name="ValuePageFriends">Find your friends, send them messages (just kidding), and view their profiles. Sign up to make new friends!</string>
 <string name="ValuePageMessages">Talk to your friends and view your message history. Lorem ipsum dolor sit amet, consectetur adipiscing elit.</string>
 <string name="ValuePageMore">Access your profile, manage your groups, and trade with your friends. Lorem ipsum dolor sit amet, consectetur adipiscing elit.</string>
-<string name="ValuePageCatalog">Choose from thousands of different hats, shirts, and gear that will make your Roblox character truly unique!</string>
+<string name="ValuePageCatalog">Customize your StudWorks character with clothing and accessories!</string>
 
 <string name="Working">Working...</string>
 <string name="ChangeEmailAddTitleUnder13">ADD PARENT\'S EMAIL</string>
     <string name="FailedContactCS">Fatal error! Please try again later, and contact customer support if problem persists.</string>
-    <string name="CreateUsernameExistingRbx"><![CDATA[To link to an existing ROBLOX account, log in and go to Settings -> More.]]></string>
-    <string name="CreateUsernameChooseHint">Choose your ROBLOX username:</string>
+    <string name="CreateUsernameExistingRbx"><![CDATA[To link an existing account, sign in and go to Settings -> More.]]></string>
+    <string name="CreateUsernameChooseHint">Choose your StudWorks username:</string>
     <string name="LoggingInSpinnerText">Logging in...</string>
     <string name="LoginInvalidUsername">Username does not exist!</string>
     <string name="LoginInvalidPassword">Wrong password!</string>
