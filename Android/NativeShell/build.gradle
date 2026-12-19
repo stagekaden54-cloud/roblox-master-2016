@@ -69,10 +69,20 @@ dependencies {
 android {
     signingConfigs {
         packageRelease {
-            keyAlias 'seriously_do_not_delete_this_file'
-            keyPassword 'Sa4e63uCh4$robloxAndroid$'
-            storeFile file('../robloxAndroidPK_DO_NOT_DELETE')
-            storePassword 'Sa4e63uCh4$robloxAndroid$'
+            // Release signing material must be supplied by the build environment,
+            // never committed to source control.
+            def signingEnv = [
+                alias: System.getenv('STUDWORKS_ANDROID_KEY_ALIAS'),
+                keyPassword: System.getenv('STUDWORKS_ANDROID_KEY_PASSWORD'),
+                storeFile: System.getenv('STUDWORKS_ANDROID_STORE_FILE'),
+                storePassword: System.getenv('STUDWORKS_ANDROID_STORE_PASSWORD')
+            ]
+            if (signingEnv.values().every { it != null && !it.trim().isEmpty() }) {
+                keyAlias signingEnv.alias
+                keyPassword signingEnv.keyPassword
+                storeFile file(signingEnv.storeFile)
+                storePassword signingEnv.storePassword
+            }
         }
     }
     compileSdkVersion 23
