@@ -209,10 +209,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $w3cExtract | Out-Null
           tar -xzf $w3cArchive -C $w3cExtract
           if ($LASTEXITCODE -ne 0) { throw "W3C libwww 5.4.0 source archive extraction failed" }
-          $w3cListSource = Get-ChildItem -Path $w3cExtract -Filter "HTList.c" -File -Recurse |
-            Where-Object { $_.FullName -match '[\/]Library[\/]src[\/]HTList\.c$' } |
-            Select-Object -First 1
-          if (-not $w3cListSource) { throw "W3C libwww 5.4.0 archive is missing Library/src/HTList.c" }
+          $w3cListSource = Get-ChildItem -Path $w3cExtract -Filter "HTList.c" -File -Recurse | Select-Object -First 1
+          if (-not $w3cListSource) { throw "W3C libwww 5.4.0 archive is missing HTList.c" }
           $w3cRoot = $w3cListSource.Directory.Parent.Parent.FullName
           $w3cTarget = Join-Path $contrib "w3c-libwww-5.4.0"
           if (Test-Path $w3cTarget) { Remove-Item $w3cTarget -Recurse -Force }
@@ -247,11 +245,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $cppNetlibExtract | Out-Null
           tar -xzf $cppNetlibArchive -C $cppNetlibExtract
           if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 source archive extraction failed" }
-          $cppNetlibSource = Get-ChildItem -Path $cppNetlibExtract -Filter "uri.cpp" -File -Recurse |
-            Where-Object { $_.FullName -match '[\/]libs[\/]network[\/]src[\/]uri[\/]uri\.cpp$' } |
-            Select-Object -First 1
+          $cppNetlibSource = Get-ChildItem -Path $cppNetlibExtract -Filter "uri.cpp" -File -Recurse | Select-Object -First 1
           if (-not $cppNetlibSource) {
-            throw "cpp-netlib 0.11.0 archive is missing libs/network/src/uri/uri.cpp"
+            throw "cpp-netlib 0.11.0 archive is missing uri.cpp"
           }
           $cppNetlibRoot = $cppNetlibSource.Directory.Parent.Parent.Parent.Parent.FullName
           $cppNetlibTarget = Join-Path $contrib "cpp-netlib-0.11.0-final"
