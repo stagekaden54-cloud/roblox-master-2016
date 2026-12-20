@@ -1,0 +1,22 @@
+name: Restore Release Workflow
+
+on:
+  workflow_dispatch:
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore windows-release-compile-link.yml
+        run: |
+          git checkout 2058b1fe74e9fb9052e69175412de55fc33545ab -- .github/workflows/windows-release-compile-link.yml
+          git config user.name "studWorks CI"
+          git config user.email "ci@studworks.local"
+          git add .github/workflows/windows-release-compile-link.yml
+          git commit -m "Restore windows-release-compile-link.yml from last good state" || echo "Nothing to commit"
+          git push origin HEAD:main
