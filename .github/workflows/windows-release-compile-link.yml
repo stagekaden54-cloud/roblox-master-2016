@@ -219,11 +219,7 @@ jobs:
           if (Test-Path $w3cTarget) { Remove-Item $w3cTarget -Recurse -Force }
           Copy-Item $w3cRoot $w3cTarget -Recurse -Force
 
-          # The upstream Windows libwww configuration enables optional POSIX
-          # regular-expression support, but its GNU regex header/library/DLL
-          # are not part of the source archive or this MSVC build. Roblox does
-          # not require libwww's regex-based proxy/rule matching, so disable
-          # that optional feature rather than supplying a fake POSIX regex header.
+          # Disable optional POSIX regex support (no GNU regex on MSVC).
           $w3cWindowsConfig = Join-Path $w3cTarget "Library\src\windows\config.h"
           if (-not (Test-Path -LiteralPath $w3cWindowsConfig -PathType Leaf)) {
             throw "W3C libwww Windows config.h was not staged"
@@ -235,7 +231,7 @@ jobs:
             throw "W3C libwww POSIX regex feature remained enabled after Windows configuration"
           }
           Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
-          "Disabled optional W3C libwww POSIX regex support for MSVC (no GNU regex dependency)" |
+          "Disabled optional W3C libwww POSIX regex support for MSVC" |
             Tee-Object -Append build-logs/network-dependencies.txt
 
           foreach ($source in @("HTList.c", "HTTrace.c", "HTMemory.c", "HTParse.c", "HTString.c")) {
@@ -289,8 +285,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
           }
 
-          # Use Microsoft's actual DirectShow Base Classes; a minimal streams.h
-          # placeholder cannot provide CSource, CMediaType, CAutoLock, and related APIs.
+          # Use Microsoft's actual DirectShow Base Classes.
           $dsRoot = Join-Path $env:RUNNER_TEMP "windows-classic-samples"
           git clone --filter=blob:none --no-checkout https://github.com/microsoft/Windows-classic-samples.git $dsRoot
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Windows-classic-samples clone failed" }
@@ -302,26 +297,17 @@ jobs:
           if (-not (Test-Path (Join-Path $dsSource "streams.h"))) { throw "Microsoft DirectShow streams.h was not found" }
           Copy-Item (Join-Path $dsSource "*") $dsTarget -Recurse -Force
 
-          # Upgrade Microsoft's legacy VS2005 project, then build the real Win32 Release library.
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          $devenv = Join-Path $vsPath "Common7\IDE\devenv.com"
-          $dsSolution = Join-Path $dsTarget "baseclasses.sln"
-          if (-not (Test-Path $dsSolution)) {
-            # Some pins use a different name
-            $dsSolution = Get-ChildItem -Path $dsTarget -Filter "*.sln" -Recurse | Select-Object -First 1 -ExpandProperty FullName
-          }
+          $dsSolution = Get-ChildItem -Path $dsTarget -Filter "*.sln" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $dsSolution) { throw "DirectShow Base Classes solution not found after staging" }
           $dsOut = Join-Path $contrib "DSBaseClasses\Lib"
           New-Item -ItemType Directory -Force -Path $dsOut | Out-Null
-          & msbuild.exe $dsSolution /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOut\" 
+          & msbuild.exe $dsSolution /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOut\"
           if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes Release build failed: $LASTEXITCODE" }
           "DirectShow Base Classes staged" | Tee-Object -Append build-logs/network-dependencies.txt
 
-          # Minimal VMProtect stub headers so the project can compile without the real commercial tool on CI.
+          # Minimal VMProtect stub headers.
           $vmpInclude = Join-Path $contrib "VMProtectWin_2.13"
-          $vmpLib = Join-Path $contrib "VMProtectWin_2.13\lib"
-          New-Item -ItemType Directory -Force -Path $vmpInclude,$vmpLib | Out-Null
+          New-Item -ItemType Directory -Force -Path $vmpInclude | Out-Null
           @"
 #pragma once
 #define VMProtectBegin(x)
@@ -349,18 +335,12 @@ jobs:
           $sdkInclude = Join-Path $contrib "SDK\Include"
           $sdkLib = Join-Path $contrib "SDK\Lib"
           New-Item -ItemType Directory -Force -Path $sdkInclude,$sdkLib | Out-Null
-
-          # Prefer any checked-in or previously staged D3DX; otherwise create minimal stubs that satisfy the #includes.
           $d3dxHeaders = @("d3dx9.h", "d3dx9math.h", "d3dx9core.h", "d3dx9mesh.h", "d3dx9shader.h", "d3dx9effect.h", "d3dx9tex.h", "d3dx9shape.h", "d3dx9anim.h")
           foreach ($h in $d3dxHeaders) {
             $dest = Join-Path $sdkInclude $h
             if (-not (Test-Path $dest)) {
               "#pragma once`n// CI stub for $h" | Set-Content $dest -Encoding ascii
             }
-          }
-          if (-not (Test-Path (Join-Path $sdkLib "d3dx9.lib"))) {
-            # Empty import lib is not ideal, but many paths are already soft-failed in the project for missing D3DX on modern toolsets.
-            "CI: d3dx9.lib placeholder not created; project may need additional stubs" | Tee-Object -Append build-logs/network-dependencies.txt
           }
           "D3DX9 staging complete" | Tee-Object -Append build-logs/network-dependencies.txt
 
@@ -400,7 +380,6 @@ jobs:
             throw "WindowsClient Release compile/link failed with exit code $LASTEXITCODE"
           }
 
-          # Keep the detailed log in the artifact
           Copy-Item $msbuildLog (Join-Path $env:GITHUB_WORKSPACE "build-logs/windowsclient-release-msbuild.log") -Force -ErrorAction SilentlyContinue
 
           $candidates = @(
