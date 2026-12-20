@@ -219,7 +219,11 @@ jobs:
           if (Test-Path $w3cTarget) { Remove-Item $w3cTarget -Recurse -Force }
           Copy-Item $w3cRoot $w3cTarget -Recurse -Force
 
-          # Disable optional POSIX regex support (no GNU regex on MSVC).
+          # The upstream Windows libwww configuration enables optional POSIX
+          # regular-expression support, but its GNU regex header/library/DLL
+          # are not part of the source archive or this MSVC build. Roblox does
+          # not require libwww's regex-based proxy/rule matching, so disable
+          # that optional feature rather than supplying a fake POSIX regex header.
           $w3cWindowsConfig = Join-Path $w3cTarget "Library\src\windows\config.h"
           if (-not (Test-Path -LiteralPath $w3cWindowsConfig -PathType Leaf)) {
             throw "W3C libwww Windows config.h was not staged"
@@ -231,7 +235,7 @@ jobs:
             throw "W3C libwww POSIX regex feature remained enabled after Windows configuration"
           }
           Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
-          "Disabled optional W3C libwww POSIX regex support for MSVC" |
+          "Disabled optional W3C libwww POSIX regex support for MSVC (no GNU regex dependency)" |
             Tee-Object -Append build-logs/network-dependencies.txt
 
           foreach ($source in @("HTList.c", "HTTrace.c", "HTMemory.c", "HTParse.c", "HTString.c")) {
@@ -285,7 +289,8 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
           }
 
-          # Use Microsoft's actual DirectShow Base Classes.
+          # Use Microsoft's actual DirectShow Base Classes; a minimal streams.h
+          # placeholder cannot provide CSource, CMediaType, CAutoLock, and related APIs.
           $dsRoot = Join-Path $env:RUNNER_TEMP "windows-classic-samples"
           git clone --filter=blob:none --no-checkout https://github.com/microsoft/Windows-classic-samples.git $dsRoot
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Windows-classic-samples clone failed" }
@@ -297,7 +302,14 @@ jobs:
           if (-not (Test-Path (Join-Path $dsSource "streams.h"))) { throw "Microsoft DirectShow streams.h was not found" }
           Copy-Item (Join-Path $dsSource "*") $dsTarget -Recurse -Force
 
-          $dsSolution = Get-ChildItem -Path $dsTarget -Filter "*.sln" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          # Upgrade Microsoft's legacy VS2005 project, then build the real Win32 Release library.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $devenv = Join-Path $vsPath "Common7\IDE\devenv.com"
+          $dsSolution = Join-Path $dsTarget "baseclasses.sln"
+          if (-not (Test-Path $dsSolution)) {
+            $dsSolution = Get-ChildItem -Path $dsTarget -Filter "*.sln" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          }
           if (-not $dsSolution) { throw "DirectShow Base Classes solution not found after staging" }
           $dsOut = Join-Path $contrib "DSBaseClasses\Lib"
           New-Item -ItemType Directory -Force -Path $dsOut | Out-Null
@@ -305,26 +317,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes Release build failed: $LASTEXITCODE" }
           "DirectShow Base Classes staged" | Tee-Object -Append build-logs/network-dependencies.txt
 
-          # Minimal VMProtect stub headers.
+          # Minimal VMProtect stub headers so the project can compile without the real commercial tool on CI.
           $vmpInclude = Join-Path $contrib "VMProtectWin_2.13"
           New-Item -ItemType Directory -Force -Path $vmpInclude | Out-Null
-          @"
-#pragma once
-#define VMProtectBegin(x)
-#define VMProtectBeginVirtualization(x)
-#define VMProtectBeginMutation(x)
-#define VMProtectBeginUltra(x)
-#define VMProtectBeginVirtualizationLockByKey(x)
-#define VMProtectBeginUltraLockByKey(x)
-#define VMProtectEnd()
-#define VMProtectIsProtected() 0
-#define VMProtectIsDebuggerPresent(x) 0
-#define VMProtectIsVirtualMachinePresent() 0
-#define VMProtectIsValidImageCRC() 1
-#define VMProtectDecryptStringA(x) (x)
-#define VMProtectDecryptStringW(x) (x)
-#define VMProtectFreeString(x)
-"@ | Set-Content (Join-Path $vmpInclude "VMProtectSDK.h") -Encoding ascii
+          $vmpHeader = "#pragma once`n#define VMProtectBegin(x)`n#define VMProtectBeginVirtualization(x)`n#define VMProtectBeginMutation(x)`n#define VMProtectBeginUltra(x)`n#define VMProtectBeginVirtualizationLockByKey(x)`n#define VMProtectBeginUltraLockByKey(x)`n#define VMProtectEnd()`n#define VMProtectIsProtected() 0`n#define VMProtectIsDebuggerPresent(x) 0`n#define VMProtectIsVirtualMachinePresent() 0`n#define VMProtectIsValidImageCRC() 1`n#define VMProtectDecryptStringA(x) (x)`n#define VMProtectDecryptStringW(x) (x)`n#define VMProtectFreeString(x)"
+          Set-Content -Path (Join-Path $vmpInclude "VMProtectSDK.h") -Value $vmpHeader -Encoding ascii
           "VMProtect stub headers staged" | Tee-Object -Append build-logs/network-dependencies.txt
 
       - name: Stage D3DX9 headers and libraries
