@@ -1,0 +1,56 @@
+name: Fix libwww detection
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Simplify HTList.c and uri.cpp detection
+        run: |
+          set -e
+          FILE=".github/workflows/windows-release-compile-link.yml"
+
+          # Replace the multi-line Where-Object regex blocks with simple Filter + Select-Object
+          python3 << 'PY'
+          from pathlib import Path
+          import re
+
+          path = Path(".github/workflows/windows-release-compile-link.yml")
+          text = path.read_text()
+
+          # HTList.c
+          text = re.sub(
+              r'\$w3cListSource = Get-ChildItem -Path \$w3cExtract -Filter "HTList\.c" -File -Recurse \|.*?Select-Object -First 1\n\s*if \(-not \$w3cListSource\) \{ throw "[^"]+" \}',
+              '$w3cListSource = Get-ChildItem -Path $w3cExtract -Filter "HTList.c" -File -Recurse | Select-Object -First 1\n          if (-not $w3cListSource) { throw "W3C libwww 5.4.0 archive is missing HTList.c" }',
+              text,
+              count=1,
+              flags=re.DOTALL,
+          )
+
+          # uri.cpp
+          text = re.sub(
+              r'\$cppNetlibSource = Get-ChildItem -Path \$cppNetlibExtract -Filter "uri\.cpp" -File -Recurse \|.*?Select-Object -First 1\n\s*if \(-not \$cppNetlibSource\) \{\n\s*throw "[^"]+"\n\s*\}',
+              '$cppNetlibSource = Get-ChildItem -Path $cppNetlibExtract -Filter "uri.cpp" -File -Recurse | Select-Object -First 1\n          if (-not $cppNetlibSource) {\n            throw "cpp-netlib 0.11.0 archive is missing uri.cpp"\n          }',
+              text,
+              count=1,
+              flags=re.DOTALL,
+          )
+
+          path.write_text(text)
+          print("Patched successfully")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          git diff --cached --quiet && echo "No changes needed" || git commit -m "CI: simplify HTList.c / uri.cpp detection (remove fragile path regex)"
+          git push
