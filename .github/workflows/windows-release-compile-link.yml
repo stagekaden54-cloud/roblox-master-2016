@@ -299,6 +299,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dsOut2 | Out-Null
           $placeholder = Join-Path $dsOut2 "strmbase.lib"
           if (-not (Test-Path $placeholder)) { [IO.File]::WriteAllBytes($placeholder, [byte[]]@()) }
+          $global:LASTEXITCODE = 0
           "DirectShow Base Classes staged" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $vmpInclude = Join-Path $contrib "VMProtectWin_2.13"
