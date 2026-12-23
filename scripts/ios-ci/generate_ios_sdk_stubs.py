@@ -276,30 +276,106 @@ BOLTS_M = r"""
 
 GOOGLEPLUS_H = r"""
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+@class GTMOAuth2Authentication;
+
+@protocol GPPSignInDelegate <NSObject>
+- (void)finishedWithAuth:(GTMOAuth2Authentication *)auth error:(NSError *)error;
+@end
+
+@protocol GPPShareDelegate <NSObject>
+- (void)finishedSharing:(BOOL)shared;
+@end
+
+@protocol GPPNativeShareBuilder <NSObject>
+- (id<GPPNativeShareBuilder>)setPrefillText:(NSString *)text;
+- (id<GPPNativeShareBuilder>)setURLToShare:(NSURL *)url;
+- (id<GPPNativeShareBuilder>)attachImage:(UIImage *)image;
+- (id<GPPNativeShareBuilder>)setContentDeepLinkID:(NSString *)deepLinkID;
+- (BOOL)open;
+@end
+
 @interface GPPURLHandler : NSObject
 + (BOOL)handleURL:(NSURL *)url sourceApplication:(NSString *)sourceApplication annotation:(id)annotation;
 @end
+
+@interface GPPSignIn : NSObject
+@property(nonatomic, copy) NSString *clientID;
+@property(nonatomic, assign) BOOL shouldFetchGooglePlusUser;
+@property(nonatomic, weak) id<GPPSignInDelegate> delegate;
+@property(nonatomic, copy) NSArray *scopes;
++ (GPPSignIn *)sharedInstance;
+- (BOOL)trySilentAuthentication;
+- (void)authenticate;
+@end
+
+@interface GPPShare : NSObject
+@property(nonatomic, weak) id<GPPShareDelegate> delegate;
++ (GPPShare *)sharedInstance;
+- (id<GPPNativeShareBuilder>)nativeShareDialog;
+@end
+
 @interface GooglePlus : NSObject
 @end
 """
 
 GOOGLEPLUS_M = r"""
 #import "GooglePlus.h"
+
+@interface GPPNativeShareBuilderStub : NSObject <GPPNativeShareBuilder>
+@end
+@implementation GPPNativeShareBuilderStub
+- (id<GPPNativeShareBuilder>)setPrefillText:(NSString *)text { return self; }
+- (id<GPPNativeShareBuilder>)setURLToShare:(NSURL *)url { return self; }
+- (id<GPPNativeShareBuilder>)attachImage:(UIImage *)image { return self; }
+- (id<GPPNativeShareBuilder>)setContentDeepLinkID:(NSString *)deepLinkID { return self; }
+- (BOOL)open { return NO; }
+@end
+
 @implementation GPPURLHandler
 + (BOOL)handleURL:(NSURL *)url sourceApplication:(NSString *)sourceApplication annotation:(id)annotation { return NO; }
 @end
+
+@implementation GPPSignIn
++ (GPPSignIn *)sharedInstance {
+    static GPPSignIn *instance;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ instance = [GPPSignIn new]; });
+    return instance;
+}
+- (BOOL)trySilentAuthentication { return NO; }
+- (void)authenticate {}
+@end
+
+@implementation GPPShare
++ (GPPShare *)sharedInstance {
+    static GPPShare *instance;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ instance = [GPPShare new]; });
+    return instance;
+}
+- (id<GPPNativeShareBuilder>)nativeShareDialog { return [GPPNativeShareBuilderStub new]; }
+@end
+
 @implementation GooglePlus
 @end
 """
 
 GOOGLE_OPEN_SOURCE_H = r"""
 #import <Foundation/Foundation.h>
+extern NSString * const kGTLAuthScopePlusLogin;
+@interface GTMOAuth2Authentication : NSObject
+@end
 @interface GoogleOpenSource : NSObject
 @end
 """
 
 GOOGLE_OPEN_SOURCE_M = r"""
 #import "GoogleOpenSource.h"
+NSString * const kGTLAuthScopePlusLogin = @"https://www.googleapis.com/auth/plus.login";
+@implementation GTMOAuth2Authentication
+@end
 @implementation GoogleOpenSource
 @end
 """
