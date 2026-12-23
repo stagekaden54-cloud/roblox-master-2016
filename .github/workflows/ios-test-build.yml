@@ -25,9 +25,11 @@ jobs:
             uname -m
             xcodebuild -version
             xcodebuild -showsdks
+            chmod +x Rendering/ShaderCompiler/ShaderCompiler CoreScriptConverter2/tool/osx/CoreScriptConverter 2>/dev/null || true
             for tool in Rendering/ShaderCompiler/ShaderCompiler CoreScriptConverter2/tool/osx/CoreScriptConverter; do
               echo "=== $tool ==="
               if [ -f "$tool" ]; then
+                ls -l "$tool"
                 file "$tool"
                 otool -L "$tool" || true
               else
