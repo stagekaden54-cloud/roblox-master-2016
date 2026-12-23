@@ -112,10 +112,12 @@
 	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>2014 ROBLOX Inc.</string>
+	<key>RbxApiBaseUrl</key>
+	<string>http://api.freblx.com</string>
 	<key>RbxBaseMobileUrl</key>
-	<string>http://m.roblox.com</string>
+	<string>http://m.freblx.com</string>
 	<key>RbxBaseUrl</key>
-	<string>http://www.roblox.com</string>
+	<string>http://www.freblx.com</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>SourceSansPro-Light.ttf</string>

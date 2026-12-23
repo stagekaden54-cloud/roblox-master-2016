@@ -38,10 +38,12 @@
 	<integer>100</integer>
 	<key>GuiBuilderDisplayStatsIndex</key>
 	<integer>0</integer>
+	<key>RbxApiBaseUrl</key>
+	<string>http://api.freblx.com/</string>
 	<key>RbxBaseMobileUrl</key>
-	<string>http://www.roblox.com/</string>
+	<string>http://m.freblx.com/</string>
 	<key>RbxBaseUrl</key>
-	<string>http://www.roblox.com/</string>
+	<string>http://www.freblx.com/</string>
 	<key>RbxPairCode</key>
 	<string></string>
 	<key>RbxUserAgent</key>
