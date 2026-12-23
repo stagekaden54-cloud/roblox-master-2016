@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A096B0171B00000100A09601 /* Bolts.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9F155BA21AB389AA00881802 /* Bolts.framework */; };
 		121E7A431989C2E300DC59EB /* RBMobileWebViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 121E7A421989C2E300DC59EB /* RBMobileWebViewController.mm */; };
 		12229471194F70C400E1C8CE /* RBPurchaseViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 12229470194F70C400E1C8CE /* RBPurchaseViewController.mm */; };
 		122294811950B8A400E1C8CE /* RBAccountManagerViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 122294801950B8A400E1C8CE /* RBAccountManagerViewController.m */; };
@@ -1536,7 +1537,7 @@
 		12B02D9A196558EF00BA5163 /* Appirater.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = Appirater.m; sourceTree = "<group>"; };
 		12B02D9C196558EF00BA5163 /* AppiraterDelegate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AppiraterDelegate.h; sourceTree = "<group>"; };
 		12B02DB5196558EF00BA5163 /* README.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = README.md; sourceTree = "<group>"; };
-		12BD1324196F1F7000507702 /* libGoogleAnalyticsServices.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libGoogleAnalyticsServices.a; path = ../../../../Contrib2/iOS/GoogleAnalyticsSDK/GoogleAnalyticsServicesiOS_3.08/libGoogleAnalyticsServices.a; sourceTree = "<group>"; };
+		12BD1324196F1F7000507702 /* libGoogleAnalyticsServices.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libGoogleAnalyticsServices.a; path = iOS/GoogleAnalyticsSDK/GoogleAnalyticsServicesiOS_3.08/libGoogleAnalyticsServices.a; sourceTree = CONTRIB_PATH; };
 		1F0C000F1914412E002B6388 /* GameKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GameKit.framework; path = System/Library/Frameworks/GameKit.framework; sourceTree = SDKROOT; };
 		1F0C0011191441E4002B6388 /* GameKitHelper.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = GameKitHelper.h; path = SharedCode/GameKitHelper.h; sourceTree = SOURCE_ROOT; };
 		1F0C0012191441E4002B6388 /* GameKitHelper.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = GameKitHelper.m; path = SharedCode/GameKitHelper.m; sourceTree = SOURCE_ROOT; };
@@ -1608,9 +1609,9 @@
 		2FA7B71B1BA7DA660018A82F /* RBAccountManagerSocialViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RBAccountManagerSocialViewController.h; sourceTree = "<group>"; };
 		2FA7B71C1BA7DA660018A82F /* RBAccountManagerSocialViewController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = RBAccountManagerSocialViewController.mm; sourceTree = "<group>"; };
 		2FA9507B1B97D3490018B408 /* GigyaSDK.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GigyaSDK.framework; path = iOS/Gigya/Gigya_3.4.2/GigyaSDK.framework; sourceTree = CONTRIB_PATH; };
-		2FA950841B9A01560018B408 /* FBSDKCoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKCoreKit.framework; path = ../../../../Contrib2/iOS/FacebookSDK/FBSDKCoreKit.framework; sourceTree = "<group>"; };
-		2FA950851B9A01560018B408 /* FBSDKLoginKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKLoginKit.framework; path = ../../../../Contrib2/iOS/FacebookSDK/FBSDKLoginKit.framework; sourceTree = "<group>"; };
-		2FA950861B9A01560018B408 /* FBSDKShareKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKShareKit.framework; path = ../../../../Contrib2/iOS/FacebookSDK/FBSDKShareKit.framework; sourceTree = "<group>"; };
+		2FA950841B9A01560018B408 /* FBSDKCoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKCoreKit.framework; path = iOS/FacebookSDK/FBSDKCoreKit.framework; sourceTree = CONTRIB_PATH; };
+		2FA950851B9A01560018B408 /* FBSDKLoginKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKLoginKit.framework; path = iOS/FacebookSDK/FBSDKLoginKit.framework; sourceTree = CONTRIB_PATH; };
+		2FA950861B9A01560018B408 /* FBSDKShareKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FBSDKShareKit.framework; path = iOS/FacebookSDK/FBSDKShareKit.framework; sourceTree = CONTRIB_PATH; };
 		2FA950941BA25E1B0018B408 /* SocialSignUpViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SocialSignUpViewController.h; sourceTree = "<group>"; };
 		2FA950951BA25E1B0018B408 /* SocialSignUpViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SocialSignUpViewController.m; sourceTree = "<group>"; };
 		2FB05BD619F6FE3E002F867C /* YTPlayerView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = YTPlayerView.h; sourceTree = "<group>"; };
@@ -2002,7 +2003,7 @@
 		A2154C4A17E12DAF0081588D /* Flurry.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = Flurry.h; path = "iOS/Flurry/Flurry-iOS-4.2.3/Flurry/Flurry.h"; sourceTree = CONTRIB_PATH; };
 		A2154C4B17E12DAF0081588D /* libFlurry_4.2.3.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libFlurry_4.2.3.a; path = "iOS/Flurry/Flurry-iOS-4.2.3/Flurry/libFlurry_4.2.3.a"; sourceTree = CONTRIB_PATH; };
 		A764E6B71B83FE4D00F3E220 /* libc++.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libc++.dylib"; path = "usr/lib/libc++.dylib"; sourceTree = SDKROOT; };
-		A764E6B81B83FE4D00F3E220 /* Fabric.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Fabric.framework; path = ../../../../Contrib2/iOS/Crashlytics/Fabric.framework; sourceTree = "<group>"; };
+		A764E6B81B83FE4D00F3E220 /* Fabric.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Fabric.framework; path = iOS/Crashlytics/Fabric.framework; sourceTree = CONTRIB_PATH; };
 		A7A5CCB51A0AD02A0097A893 /* NSDictionary+Parsing.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NSDictionary+Parsing.h"; sourceTree = "<group>"; };
 		A7A5CCB61A0AD02A0097A893 /* NSDictionary+Parsing.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "NSDictionary+Parsing.m"; sourceTree = "<group>"; };
 		A7B488F91A1ADD800038002F /* RobloxInternal-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "RobloxInternal-Info.plist"; sourceTree = "<group>"; };
@@ -2279,6 +2280,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2FA9507C1B97D3490018B408 /* GigyaSDK.framework in Frameworks */,
+				A096B0171B00000100A09601 /* Bolts.framework in Frameworks */,
 				7C12E9401C16677500FC3394 /* AdColony.framework in Frameworks */,
 				F5A6D38C1BBB261F00CA0904 /* WebKit.framework in Frameworks */,
 				9FD83D12193EB63400CAEC99 /* Security.framework in Frameworks */,
@@ -4357,7 +4359,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\n./CoreScriptConverter --rscloc \"../rsc.config\" --verbose\n\ncd \"${SRCROOT}/../App/script/\"\n\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\n\necho $file1\necho $file2\n\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi";
+			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\nif ./CoreScriptConverter --rscloc \"../rsc.config\" --verbose; then\ncd \"${SRCROOT}/../App/script/\"\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\necho $file1\necho $file2\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScriptConverter unavailable on this host; keeping existing LuaGenCS.inl\"\ntest -f \"${SRCROOT}/../App/script/LuaGenCS.inl\"\nfi";
 		};
 		945B13CF1BDABABA008489E9 /* Run CoreScriptConverter */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -4371,7 +4373,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\n./CoreScriptConverter --rscloc \"../rsc.config\" --verbose\n\ncd \"${SRCROOT}/../App/script/\"\n\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\n\necho $file1\necho $file2\n\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi";
+			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\nif ./CoreScriptConverter --rscloc \"../rsc.config\" --verbose; then\ncd \"${SRCROOT}/../App/script/\"\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\necho $file1\necho $file2\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScriptConverter unavailable on this host; keeping existing LuaGenCS.inl\"\ntest -f \"${SRCROOT}/../App/script/LuaGenCS.inl\"\nfi";
 		};
 		94D0F1E01BDAAA7E006A04C7 /* Run CoreScriptConverter */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -4385,7 +4387,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\n./CoreScriptConverter --rscloc \"../rsc.config\" --verbose\n\ncd \"${SRCROOT}/../App/script/\"\n\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\n\necho $file1\necho $file2\n\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi";
+			shellScript = "echo \"Running CoreScriptConverter\"\ncd \"${SRCROOT}/../CoreScriptConverter2/tool/osx/\"\nif ./CoreScriptConverter --rscloc \"../rsc.config\" --verbose; then\ncd \"${SRCROOT}/../App/script/\"\nif [[ -e \"LuaGenCS.inl\" ]];\nthen\nfile1=$(md5 -q LuaGenCSNew.inl)\nfile2=$(md5 -q LuaGenCS.inl)\necho $file1\necho $file2\nif [ $file1 == $file2 ]\nthen\necho \"No CoreScript changes detected\"\nrm \"LuaGenCSNew.inl\"\nelse\necho \"CoreScript changes detected, will require linking\"\nrm \"LuaGenCS.inl\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScript changes detected, will require linking\"\nmv \"LuaGenCSNew.inl\" \"LuaGenCS.inl\"\nfi\nelse\necho \"CoreScriptConverter unavailable on this host; keeping existing LuaGenCS.inl\"\ntest -f \"${SRCROOT}/../App/script/LuaGenCS.inl\"\nfi";
 		};
 		9F3766A318AAF70F0099C2FD /* Build shaders */ = {
 			isa = PBXShellScriptBuildPhase;

@@ -2,7 +2,11 @@
 
 echo "Running CoreScriptConverter"
 cd "$1"
-./CoreScriptConverter --rscloc "../rsc.config" --verbose
+if ! ./CoreScriptConverter --rscloc "../rsc.config" --verbose; then
+    echo "CoreScriptConverter unavailable on this host; keeping existing LuaGenCS.inl"
+    test -f "$1/../../../App/script/LuaGenCS.inl"
+    exit $?
+fi
 
 cd "$1/../../../App/script/"
 

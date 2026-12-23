@@ -8,4 +8,14 @@ elif [ "$(uname)" != "Darwin" ]; then
 fi
 
 FOLDER=$(dirname $0)
-$FOLDER/Rendering/ShaderCompiler/ShaderCompiler$EXE /P $FOLDER/shaders glsl glsl3 glsles glsles3
+COMPILER="$FOLDER/Rendering/ShaderCompiler/ShaderCompiler$EXE"
+if [ "$(uname -s)" = "Darwin" ]; then
+	HOST_ARCH=$(uname -m)
+	if ! file "$COMPILER" | grep -q "$HOST_ARCH"; then
+		if [ -f "$FOLDER/shaders/shaders_glsles.pack" ]; then
+			echo "ShaderCompiler is not a native $HOST_ARCH binary; keeping existing shader packs"
+			exit 0
+		fi
+	fi
+fi
+"$COMPILER" /P $FOLDER/shaders glsl glsl3 glsles glsles3

@@ -504,7 +504,7 @@ namespace Graphics
 	{
 		if (lines)
 		{
-			GlyphLine line = {s.c_str() + lineStart, lineEnd - lineStart, yoffset, width};
+			GlyphLine line = {s.c_str() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};
 			
 			lines->push_back(line);
 		}
