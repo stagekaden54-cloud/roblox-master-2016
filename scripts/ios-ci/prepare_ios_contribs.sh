@@ -52,28 +52,25 @@ build_curl() {
     tar -xzf "$WORKDIR/curl-7.88.1.tar.gz" -C "$WORKDIR"
   fi
   pushd "$src" >/dev/null
-  make distclean >/dev/null 2>&1 || true
-  export CC="$(xcrun --sdk iphoneos --find clang)"
-  export CFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$MIN_IOS -fPIC -DHAVE_FCNTL_O_NONBLOCK=1"
-  export LDFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$MIN_IOS"
-  # Cross-compiling for iOS cannot run feature tests, so seed the non-blocking
-  # socket check that curl otherwise leaves unset.
-  ./configure \
-    --host=arm-apple-darwin \
-    --prefix="$CURL_PREFIX" \
-    --enable-static \
-    --disable-shared \
-    --disable-ldap \
-    --disable-ldaps \
-    --without-libpsl \
-    --without-libidn2 \
-    --without-nghttp2 \
-    --without-brotli \
-    --without-zstd \
-    --with-secure-transport \
-    curl_cv_func_fcntl_o_nonblock=yes
-  make -j"$(sysctl -n hw.ncpu)"
-  make install
+  rm -rf build-ios
+  # Autotools cross-compiles for iOS routinely miss socket feature tests.
+  cmake -S . -B build-ios \
+    -DCMAKE_SYSTEM_NAME=iOS \
+    -DCMAKE_OSX_SYSROOT=iphoneos \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_IOS" \
+    -DCMAKE_INSTALL_PREFIX="$CURL_PREFIX" \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DBUILD_CURL_EXE=OFF \
+    -DCURL_USE_SECTRANSP=ON \
+    -DCURL_DISABLE_LDAP=ON \
+    -DUSE_LIBIDN2=OFF \
+    -DUSE_NGHTTP2=OFF \
+    -DCURL_BROTLI=OFF \
+    -DCURL_ZSTD=OFF \
+    -DCURL_USE_LIBPSL=OFF
+  cmake --build build-ios --parallel "$(sysctl -n hw.ncpu)"
+  cmake --install build-ios
   popd >/dev/null
 }
 
