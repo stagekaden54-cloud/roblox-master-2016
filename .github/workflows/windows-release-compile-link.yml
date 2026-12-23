@@ -158,17 +158,19 @@ jobs:
           $env:PERL = "perl.exe"
           $env:NASM = "nasm.exe"
 
-          $zlibOut = Join-Path $zlibRoot "build-VS2022\Release"
+          $zlibProject = Join-Path $env:GITHUB_WORKSPACE "zlib\win\zlib.vcxproj"
+          if (-not (Test-Path -LiteralPath $zlibProject -PathType Leaf)) { throw "Repository zlib project was not found: $zlibProject" }
+          $zlibOut = Join-Path $env:RUNNER_TEMP "zlib-win32-release"
           New-Item -ItemType Directory -Force -Path $zlibOut | Out-Null
-          $zlibSolution = Join-Path $zlibRoot "build-VS2022\zlib.sln"
-          $zlibOutArg = $zlibOut.TrimEnd('\\') + '\\'
-          & msbuild.exe $zlibSolution /t:libz-static /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg" /m /v:minimal
+          $zlibOutArg = $zlibOut.TrimEnd('\') + '\'
+          & msbuild.exe $zlibProject /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg"
           if ($LASTEXITCODE -ne 0) { throw "zlib Release build failed: $LASTEXITCODE" }
           $zlibLibrary = Get-ChildItem -Path $zlibOut -Filter "*.lib" -File -Recurse | Select-Object -First 1
           if (-not $zlibLibrary) { throw "zlib Release build produced no .lib" }
           $zlibTargetLib = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8\lib"
           New-Item -ItemType Directory -Force -Path $zlibTargetLib | Out-Null
           Copy-Item $zlibLibrary.FullName (Join-Path $zlibTargetLib "zlib.lib") -Force
+          "Built repository zlib with ZLIB_WINAPI" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $opensslOut = Join-Path $opensslRoot "build-VS2022\Win32\Release"
           New-Item -ItemType Directory -Force -Path $opensslOut | Out-Null
