@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Imported after each project file. Directory.Build.props cannot override
+  TreatWarningAsError values that individual .vcxproj files set later.
+-->
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ReleaseRcc' or '$(Configuration)' == 'ReleaseStudio'">
+    <TreatWarningAsError>false</TreatWarningAsError>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ReleaseRcc' or '$(Configuration)' == 'ReleaseStudio'">
+    <ClCompile>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <!-- Boost 1.56 maps MSVC 2013+ to vc120 auto-link names that this tree does not stage.
+           Boost objects come from boost.static and the program_options sources in WindowsClient. -->
+      <PreprocessorDefinitions>BOOST_ALL_NO_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

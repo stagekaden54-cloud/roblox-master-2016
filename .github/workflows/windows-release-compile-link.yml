@@ -2,13 +2,11 @@ name: studWorks Windows Release Compile and Link
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
-    branches: [main]
-    paths:
-      - '.github/workflows/windows-release-compile-link.yml'
-      - 'WindowsClient/**'
-      - 'Rendering/**'
-      - 'Log/**'
+    branches:
+      - main
+      - 'cursor/**'
 
 permissions:
   contents: read
@@ -86,7 +84,7 @@ jobs:
           Move-Item (Join-Path $boostExtract "boost_1_56_0") $boostTarget
 
           $boostUserConfig = Join-Path $boostTarget "boost\config\user.hpp"
-          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n"
+          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n#define BOOST_ALL_NO_LIB`n"
           Set-Content -Path $boostUserConfig -Value $boostUserText -Encoding ascii
 
           $boostFposConfig = Join-Path $boostTarget "boost\iostreams\detail\config\fpos.hpp"
@@ -160,17 +158,19 @@ jobs:
           $env:PERL = "perl.exe"
           $env:NASM = "nasm.exe"
 
-          $zlibOut = Join-Path $zlibRoot "build-VS2022\Release"
+          $zlibProject = Join-Path $env:GITHUB_WORKSPACE "zlib\win\zlib.vcxproj"
+          if (-not (Test-Path -LiteralPath $zlibProject -PathType Leaf)) { throw "Repository zlib project was not found: $zlibProject" }
+          $zlibOut = Join-Path $env:RUNNER_TEMP "zlib-win32-release"
           New-Item -ItemType Directory -Force -Path $zlibOut | Out-Null
-          $zlibSolution = Join-Path $zlibRoot "build-VS2022\zlib.sln"
-          $zlibOutArg = $zlibOut.TrimEnd('\\') + '\\'
-          & msbuild.exe $zlibSolution /t:libz-static /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg" /m /v:minimal
+          $zlibOutArg = $zlibOut.TrimEnd('\') + '\'
+          & msbuild.exe $zlibProject /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg"
           if ($LASTEXITCODE -ne 0) { throw "zlib Release build failed: $LASTEXITCODE" }
           $zlibLibrary = Get-ChildItem -Path $zlibOut -Filter "*.lib" -File -Recurse | Select-Object -First 1
           if (-not $zlibLibrary) { throw "zlib Release build produced no .lib" }
           $zlibTargetLib = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8\lib"
           New-Item -ItemType Directory -Force -Path $zlibTargetLib | Out-Null
           Copy-Item $zlibLibrary.FullName (Join-Path $zlibTargetLib "zlib.lib") -Force
+          "Built repository zlib with ZLIB_WINAPI" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $opensslOut = Join-Path $opensslRoot "build-VS2022\Win32\Release"
           New-Item -ItemType Directory -Force -Path $opensslOut | Out-Null
@@ -229,6 +229,18 @@ jobs:
           Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
           "Disabled optional W3C libwww POSIX regex support for MSVC" | Tee-Object -Append build-logs/network-dependencies.txt
 
+          $w3cParseHeader = Join-Path $w3cTarget "Library\src\HTParse.h"
+          if (-not (Test-Path -LiteralPath $w3cParseHeader -PathType Leaf)) {
+            throw "W3C libwww HTParse.h was not staged"
+          }
+          $w3cParseText = Get-Content -LiteralPath $w3cParseHeader -Raw
+          $w3cParseText = $w3cParseText -replace '(?m)^\s*#\s*define\s+PARSE_ANCHOR\b[^\r\n]*', '/* PARSE_ANCHOR renamed: conflicts with Windows SDK urlmon.h PARSEACTION. */'
+          if ($w3cParseText -match '(?m)^\s*#\s*define\s+PARSE_ANCHOR\b') {
+            throw "W3C libwww PARSE_ANCHOR macro remained after Windows SDK compatibility patch"
+          }
+          Set-Content -LiteralPath $w3cParseHeader -Value $w3cParseText -Encoding ascii
+          "Patched W3C libwww PARSE_ANCHOR macro for Windows SDK compatibility" | Tee-Object -Append build-logs/network-dependencies.txt
+
           foreach ($source in @("HTList.c", "HTTrace.c", "HTMemory.c", "HTParse.c", "HTString.c")) {
             if (-not (Test-Path (Join-Path $w3cTarget "Library\src\$source"))) {
               throw "W3C libwww source file was not staged: $source"
@@ -255,8 +267,25 @@ jobs:
           Copy-Item $cppNetlibRoot $cppNetlibTarget -Recurse -Force
           "Staged official cpp-netlib 0.11.0 release sources" | Tee-Object -Append build-logs/network-dependencies.txt
 
-          $curlLibDir = Join-Path $contrib "windows\x86\curl\curl-7.43.0\lib"
-          New-Item -ItemType Directory -Force -Path $curlLibDir | Out-Null
+          $curlRoot = Join-Path $contrib "windows\x86\curl\curl-7.43.0"
+          $curlLibDir = Join-Path $curlRoot "lib"
+          $curlIncludeDir = Join-Path $curlRoot "include"
+          New-Item -ItemType Directory -Force -Path $curlLibDir,$curlIncludeDir | Out-Null
+          $curlArchive = Join-Path $env:RUNNER_TEMP "curl-7.43.0.zip"
+          Invoke-WebRequest -Uri "https://curl.se/download/curl-7.43.0.zip" -OutFile $curlArchive
+          $curlExpected = "8cee3cbceb2d550cd8df1ae70721a88c9d38617b94c054cd8535485fbe991768"
+          $curlActual = (Get-FileHash -Path $curlArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($curlActual -ne $curlExpected) { throw "curl 7.43.0 archive SHA256 mismatch: $curlActual" }
+          $curlExtract = Join-Path $env:RUNNER_TEMP "curl-7.43.0-extract"
+          Expand-Archive -Path $curlArchive -DestinationPath $curlExtract -Force
+          $curlHeader = Get-ChildItem -Path $curlExtract -Filter "curl.h" -Recurse -File | Select-Object -First 1
+          if (-not $curlHeader) { throw "curl 7.43.0 archive is missing curl.h" }
+          Copy-Item (Join-Path $curlHeader.Directory.Parent.FullName "*") $curlIncludeDir -Recurse -Force
+          if (-not (Test-Path (Join-Path $curlIncludeDir "curl\curl.h"))) {
+            throw "curl headers were not staged at $curlIncludeDir\curl\curl.h"
+          }
+          "Staged curl 7.43.0 headers" | Tee-Object -Append build-logs/network-dependencies.txt
+
           $candidates = @(
             (Join-Path $env:GITHUB_WORKSPACE "curl\VS2010\libcurl_a.lib"),
             (Join-Path $env:GITHUB_WORKSPACE "curl\libcurl_a.lib")
@@ -289,17 +318,17 @@ jobs:
           if (-not (Test-Path (Join-Path $dsSource "streams.h"))) { throw "Microsoft DirectShow streams.h was not found" }
           Copy-Item (Join-Path $dsSource "*") $dsTarget -Recurse -Force
 
-          $dsSolution = Get-ChildItem -Path $dsTarget -Filter "*.sln" -Recurse | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $dsSolution) { throw "DirectShow Base Classes solution not found after staging" }
           $dsOut = Join-Path $contrib "DSBaseClasses\Lib"
           New-Item -ItemType Directory -Force -Path $dsOut | Out-Null
-          & msbuild.exe $dsSolution /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOut\"
-          Write-Host "DirectShow MSBuild returned $LASTEXITCODE - continuing with sources only"
-          $dsOut2 = Join-Path $contrib "DSBaseClasses\Lib"
-          New-Item -ItemType Directory -Force -Path $dsOut2 | Out-Null
-          $placeholder = Join-Path $dsOut2 "strmbase.lib"
-          if (-not (Test-Path $placeholder)) { [IO.File]::WriteAllBytes($placeholder, [byte[]]@()) }
-          $global:LASTEXITCODE = 0
+          $dsProject = Join-Path $dsTarget "strmbase.vcxproj"
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "scripts\strmbase.vcxproj") $dsProject -Force
+          $dsOutArg = $dsOut.TrimEnd('\') + '\'
+          & msbuild.exe $dsProject /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOutArg"
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes Release build failed: $LASTEXITCODE" }
+          $strmbase = Join-Path $dsOut "strmbase.lib"
+          if (-not (Test-Path $strmbase) -or (Get-Item $strmbase).Length -lt 1024) {
+            throw "DirectShow build did not produce a usable strmbase.lib"
+          }
           "DirectShow Base Classes staged" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $vmpInclude = Join-Path $contrib "VMProtectWin_2.13"
@@ -317,63 +346,25 @@ jobs:
           $sdkLib = Join-Path $contrib "SDK\Lib"
           New-Item -ItemType Directory -Force -Path $sdkInclude,$sdkLib | Out-Null
 
-          $sb = New-Object System.Text.StringBuilder
-          [void]$sb.AppendLine('#pragma once')
-          [void]$sb.AppendLine('#include <d3d9.h>')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('#ifndef D3DXSHADER_PACKMATRIX_ROWMAJOR')
-          [void]$sb.AppendLine('#define D3DXSHADER_PACKMATRIX_ROWMAJOR 0x00000001')
-          [void]$sb.AppendLine('#endif')
-          [void]$sb.AppendLine('#ifndef D3DXSHADER_DEBUG')
-          [void]$sb.AppendLine('#define D3DXSHADER_DEBUG 0x00000002')
-          [void]$sb.AppendLine('#endif')
-          [void]$sb.AppendLine('#ifndef D3DXSHADER_SKIPOPTIMIZATION')
-          [void]$sb.AppendLine('#define D3DXSHADER_SKIPOPTIMIZATION 0x00000004')
-          [void]$sb.AppendLine('#endif')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('typedef enum _D3DXINCLUDE_TYPE {')
-          [void]$sb.AppendLine('  D3DXINC_LOCAL = 0,')
-          [void]$sb.AppendLine('  D3DXINC_SYSTEM = 1,')
-          [void]$sb.AppendLine('  D3DXINC_FORCE_DWORD = 0x7fffffff')
-          [void]$sb.AppendLine('} D3DXINCLUDE_TYPE;')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('typedef struct _D3DXMACRO {')
-          [void]$sb.AppendLine('  LPCSTR Name;')
-          [void]$sb.AppendLine('  LPCSTR Definition;')
-          [void]$sb.AppendLine('} D3DXMACRO, *LPD3DXMACRO;')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('DECLARE_INTERFACE_(ID3DXBuffer, IUnknown) {')
-          [void]$sb.AppendLine('  STDMETHOD(QueryInterface)(THIS_ REFIID iid, LPVOID *ppv) PURE;')
-          [void]$sb.AppendLine('  STDMETHOD_(ULONG, AddRef)(THIS) PURE;')
-          [void]$sb.AppendLine('  STDMETHOD_(ULONG, Release)(THIS) PURE;')
-          [void]$sb.AppendLine('  STDMETHOD_(LPVOID, GetBufferPointer)(THIS) PURE;')
-          [void]$sb.AppendLine('  STDMETHOD_(DWORD, GetBufferSize)(THIS) PURE;')
-          [void]$sb.AppendLine('};')
-          [void]$sb.AppendLine('typedef interface ID3DXBuffer ID3DXBuffer;')
-          [void]$sb.AppendLine('typedef interface ID3DXBuffer *LPD3DXBUFFER;')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('DECLARE_INTERFACE(ID3DXInclude) {')
-          [void]$sb.AppendLine('  STDMETHOD(Open)(THIS_ D3DXINCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID *ppData, UINT *pBytes) PURE;')
-          [void]$sb.AppendLine('  STDMETHOD(Close)(THIS_ LPCVOID pData) PURE;')
-          [void]$sb.AppendLine('};')
-          [void]$sb.AppendLine('typedef interface ID3DXInclude ID3DXInclude;')
-          [void]$sb.AppendLine('typedef interface ID3DXInclude *LPD3DXINCLUDE;')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('typedef interface ID3DXConstantTable ID3DXConstantTable;')
-          [void]$sb.AppendLine('typedef interface ID3DXConstantTable *LPD3DXCONSTANTTABLE;')
-          [void]$sb.AppendLine('')
-          [void]$sb.AppendLine('HRESULT WINAPI D3DXCompileShader(LPCSTR pSrcData, UINT SrcDataLen, CONST D3DXMACRO* pDefines, LPD3DXINCLUDE pInclude, LPCSTR pFunctionName, LPCSTR pProfile, DWORD Flags, LPD3DXBUFFER* ppShader, LPD3DXBUFFER* ppErrorMsgs, LPD3DXCONSTANTTABLE* ppConstantTable);')
-          [void]$sb.AppendLine('HRESULT WINAPI D3DXPreprocessShader(LPCSTR pSrcData, UINT SrcDataLen, CONST D3DXMACRO* pDefines, LPD3DXINCLUDE pInclude, LPD3DXBUFFER* ppShaderText, LPD3DXBUFFER* ppErrorMsgs);')
+          $nupkg = Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.nupkg"
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.DXSDK.D3DX/9.29.952.8" -OutFile $nupkg
+          $expected = "ead0906ae8a26c18a7525da7490127a2110f7c58f18293738283e30e97c6ea4b"
+          $actual = (Get-FileHash -Path $nupkg -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Microsoft.DXSDK.D3DX package SHA256 mismatch: $actual" }
 
-          Set-Content -Path (Join-Path $sdkInclude "d3dx9.h") -Value $sb.ToString() -Encoding ascii
+          $extract = Join-Path $env:RUNNER_TEMP "dxsdk-d3dx"
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Copy-Item $nupkg (Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.zip") -Force
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.zip") -DestinationPath $extract -Force
 
-          foreach ($h in @("d3dx9math.h", "d3dx9core.h", "d3dx9mesh.h", "d3dx9shader.h", "d3dx9effect.h", "d3dx9tex.h", "d3dx9shape.h", "d3dx9anim.h")) {
-            $dest = Join-Path $sdkInclude $h
-            if (-not (Test-Path $dest)) {
-              "#pragma once`n#include `"d3dx9.h`"`n" | Set-Content $dest -Encoding ascii
-            }
-          }
-          "D3DX9 staging complete (minimal types for ShaderD3D9)" | Tee-Object -Append build-logs/network-dependencies.txt
+          $includeSrc = Join-Path $extract "build\native\include"
+          $libSrc = Join-Path $extract "build\native\release\lib\x86"
+          if (-not (Test-Path (Join-Path $includeSrc "d3dx9.h"))) { throw "D3DX9 headers missing from Microsoft.DXSDK.D3DX" }
+          if (-not (Test-Path (Join-Path $libSrc "d3dx9.lib"))) { throw "d3dx9.lib missing from Microsoft.DXSDK.D3DX" }
+          Copy-Item (Join-Path $includeSrc "*") $sdkInclude -Recurse -Force
+          Copy-Item (Join-Path $libSrc "d3dx9.lib") (Join-Path $sdkLib "d3dx9.lib") -Force
+          "D3DX9 headers and d3dx9.lib staged from Microsoft.DXSDK.D3DX 9.29.952.8" | Tee-Object -Append build-logs/network-dependencies.txt
 
       - name: Check Windows Client prerequisites
         shell: pwsh
@@ -388,6 +379,16 @@ jobs:
           $outputDirectory = Join-Path $env:RUNNER_TEMP "studworks-release-compile-link"
           New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
           New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+
+          $contrib = $env:CONTRIB_PATH
+          $opensslInclude = Join-Path $contrib "openssl\include"
+          $curlInclude = Join-Path $contrib "windows\x86\curl\curl-7.43.0\include"
+          $sdkInclude = Join-Path $contrib "SDK\Include"
+          $sdkLib = Join-Path $contrib "SDK\Lib"
+          if (-not (Test-Path (Join-Path $opensslInclude "openssl\ssl.h"))) { throw "OpenSSL headers missing at $opensslInclude" }
+          if (-not (Test-Path (Join-Path $curlInclude "curl\curl.h"))) { throw "curl headers missing at $curlInclude" }
+          $env:INCLUDE = "$opensslInclude;$curlInclude;$sdkInclude;$env:INCLUDE"
+          $env:LIB = "$sdkLib;$env:LIB"
 
           $msbuildLog = Join-Path $env:RUNNER_TEMP "windowsclient-release-msbuild.log"
           & msbuild.exe "WindowsClient\WindowsClient.vcxproj" `
