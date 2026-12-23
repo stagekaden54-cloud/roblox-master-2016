@@ -36,7 +36,7 @@ static int os_pushresult (lua_State *L, int i, const char *filename) {
 
 
 static int os_execute (lua_State *L) {
-#if !defined(RBX_PLATFORM_UWP) && !defined(RBX_PLATFORM_WIN_PHONE)
+#if !defined(RBX_PLATFORM_UWP) && !defined(RBX_PLATFORM_WIN_PHONE) && !defined(RBX_PLATFORM_IOS)
   lua_pushinteger(L, system(luaL_optstring(L, 1, NULL)));
 #else
   lua_pushinteger(L, -1);
