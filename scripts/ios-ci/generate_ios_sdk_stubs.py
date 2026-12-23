@@ -168,6 +168,7 @@ GIGYA_H = r"""
 #import <UIKit/UIKit.h>
 @interface GSResponse : NSObject
 @property (nonatomic, copy) NSString *JSONString;
+@property (nonatomic, assign) NSInteger errorCode;
 @end
 @interface GSUser : GSResponse
 @end
