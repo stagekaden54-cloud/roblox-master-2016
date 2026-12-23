@@ -15,7 +15,7 @@
 #include <mach/mach_time.h>
 #endif
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
 #include <unistd.h>
 #endif
 
@@ -28,9 +28,11 @@
 #include <windows.h> // its a shim with more includes
 #endif
 
-#if defined(WINAPI_FAMILY) && !WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP) && defined(RBX_PLATFORM_WIN_PHONE)
+#if defined(WINAPI_FAMILY)
+#if !WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP) && defined(RBX_PLATFORM_WIN_PHONE)
 #include <thread>
 #include <chrono>
+#endif
 #endif
 
 FASTINTVARIABLE(SpeedTestPeriodMillis, 1000)
@@ -405,7 +407,7 @@ Time::Interval operator-( const Time& t1, const Time& t0 )
 
 void Time::Interval::sleep()
 {
-#if defined(WINAPI_FAMILY) && !WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP) && defined(RBX_PLATFORM_WIN_PHONE)
+#if defined(WINAPI_FAMILY) && defined(RBX_PLATFORM_WIN_PHONE)
 	std::this_thread::sleep_for(std::chrono::milliseconds((int)(sec*1e3)));
 #elif defined(_WIN32)
 	// Translate to milliseconds

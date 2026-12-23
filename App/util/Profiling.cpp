@@ -33,8 +33,6 @@ void RBX::Profiling::init(bool enabled)
 		err_abort(status, Error in pthread_setspecific); 
 	*/
 	pthread_key_create(&tsd_key, NULL);
-	
-	markTlsIndex = reinterpret_cast<uintptr_t>(pthread_getspecific( tsd_key ));
 #elif defined(RBX_PLATFORM_WIN_PHONE) && !defined(RBX_PLATFORM_UWP)
 #if defined(__cplusplus_winrt)
 	if (markFlsIndex == FLS_OUT_OF_INDEXES)

@@ -660,7 +660,7 @@ FASTINTVARIABLE(FontSizePadding, 1)
 		{
 			if (lines)
 			{
-				GlyphLine line = {stringUnicode.data() + lineStart, lineEnd - lineStart, yoffset, width};
+				GlyphLine line = {stringUnicode.data() + lineStart, static_cast<size_t>(lineEnd - lineStart), yoffset, width};
 
 				lines->push_back(line);
 			}

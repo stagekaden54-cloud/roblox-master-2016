@@ -22,6 +22,7 @@ FASTFLAGVARIABLE(OnScreenProfiler, false)
 #define NOMINMAX
 
 #ifdef __APPLE__
+#if !defined(__cplusplus) || __cplusplus < 201103L
 #include <boost/thread.hpp>
 #include <boost/function.hpp>
 
@@ -76,6 +77,7 @@ namespace std
 }
 
 #define MICROPROFILE_NOCXX11
+#endif
 #endif
 
 #ifdef __ANDROID__

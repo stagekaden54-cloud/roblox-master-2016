@@ -1,12 +1,16 @@
 name: iOS diagnostic build
 on:
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ios-diagnostic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +25,11 @@ jobs:
             uname -m
             xcodebuild -version
             xcodebuild -showsdks
+            chmod +x Rendering/ShaderCompiler/ShaderCompiler CoreScriptConverter2/tool/osx/CoreScriptConverter 2>/dev/null || true
             for tool in Rendering/ShaderCompiler/ShaderCompiler CoreScriptConverter2/tool/osx/CoreScriptConverter; do
               echo "=== $tool ==="
               if [ -f "$tool" ]; then
+                ls -l "$tool"
                 file "$tool"
                 otool -L "$tool" || true
               else
@@ -152,7 +158,14 @@ jobs:
           mkdir -p "$sdl_dest/include"
           cp -R "$RUNNER_TEMP/SDL2-2.0.4/include/." "$sdl_dest/include/"
           test -f "$sdl_dest/include/SDL_scancode.h"
+          ln -sfn SDL2.0.4 "$contrib/SDL2"
           echo "SDL2 headers prepared at $sdl_dest/include" | tee -a diagnostics/dependencies.log
+      - name: Prepare iOS OpenSSL, curl, and SDK stubs
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ios-ci/prepare_ios_contribs.sh
+          scripts/ios-ci/prepare_ios_contribs.sh "$CONTRIB_PATH" 2>&1 | tee diagnostics/ios-contribs.log
       - name: Discover targets
         shell: bash
         run: |
@@ -176,9 +189,17 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             CLANG_CXX_LIBRARY=libc++ \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
-            OTHER_CPLUSPLUSFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations -Wno-c++11-narrowing" \
-            OTHER_CFLAGS="$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
+            OTHER_CPLUSPLUSFLAGS="\$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations -Wno-c++11-narrowing" \
+            OTHER_CFLAGS="\$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
+            GCC_PREPROCESSOR_DEFINITIONS="\$(inherited) HAVE_CONFIG_H" \
+            HEADER_SEARCH_PATHS="\$(inherited) $CONTRIB_PATH/iOS/universal/openssl/openssl-1.0.2c/include $CONTRIB_PATH/iOS/universal/curl/curl-7.43.0/include $CONTRIB_PATH/SDL2/include $CONTRIB_PATH/SDL2.0.4/include $CONTRIB_PATH/w3c-libwww-5.4.0/Library/src" \
             build 2>&1 | tee diagnostics/build.log
+          APP_PATH=$(find iOS/build "$HOME/Library/Developer/Xcode/DerivedData" -name 'Roblox.app' -type d 2>/dev/null | head -1 || true)
+          if [ -n "${APP_PATH:-}" ]; then
+            mkdir -p diagnostics/app
+            cp -R "$APP_PATH" diagnostics/app/
+            echo "Built app: $APP_PATH" | tee diagnostics/app-path.txt
+          fi
       - name: Upload diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4

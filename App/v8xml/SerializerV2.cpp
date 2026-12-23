@@ -12,13 +12,8 @@
 
 #include <map>
 
-#if !defined(RBX_PLATFORM_UWP) && _MSC_VER < 1900
-#ifdef _WIN32
+#if defined(_MSC_VER) && !defined(RBX_PLATFORM_UWP) && _MSC_VER < 1900
    using std::mem_fun1;
-#else
-#include <ext/functional>
-   using __gnu_cxx::mem_fun1;
-#endif
 #endif
 
 using std::string;
@@ -100,7 +95,7 @@ public:
 		count += count_if(
 			idrefBindings.begin(), 
 			idrefBindings.end(),
-#if !defined(RBX_PLATFORM_UWP) && _MSC_VER < 1900
+#if defined(_MSC_VER) && !defined(RBX_PLATFORM_UWP) && _MSC_VER < 1900
 			std::bind1st(mem_fun1(&ArchiveBinder::resolveIDREF),this)
 #else
 			[this](const IDREFBinding& binding) { return resolveIDREF(binding); }

@@ -2,6 +2,12 @@
 
 echo "Running CoreScriptConverter"
 cd "$1"
+HOST_ARCH=$(uname -m)
+if ! file ./CoreScriptConverter | grep -q "$HOST_ARCH"; then
+    echo "CoreScriptConverter is not a native $HOST_ARCH binary; keeping existing LuaGenCS.inl"
+    test -f "$1/../../../App/script/LuaGenCS.inl"
+    exit $?
+fi
 ./CoreScriptConverter --rscloc "../rsc.config" --verbose
 
 cd "$1/../../../App/script/"

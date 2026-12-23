@@ -7,6 +7,7 @@
 //
 #include <boost/filesystem.hpp>
 #include <boost/iostreams/copy.hpp>
+#include <unistd.h>
 
 #import "PlaceLauncher.h"
 #import "AppDelegate.h"

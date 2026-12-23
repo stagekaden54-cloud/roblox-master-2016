@@ -114,8 +114,6 @@ namespace RBX {
 					,std::equal_to<Vector3int16>
 					,boost::fast_pool_allocator<Vector3int16, boost::default_user_allocator_new_delete, boost::details::pool::null_mutex> 
 					>::iterator
-					,std::less<float>
-					,boost::fast_pool_allocator<float, boost::default_user_allocator_new_delete, boost::details::pool::null_mutex>
 					>::iterator itWeight;
 #else
 			std::multimap<float, 
@@ -148,8 +146,6 @@ namespace RBX {
 		typedef std::multimap<
 			float 
 			,NodesByPos::iterator 
-			,std::less<float>
-			,boost::fast_pool_allocator<float, boost::default_user_allocator_new_delete, boost::details::pool::null_mutex> 
 		> OpenNodesByWeight;
 
 		struct PathfindingState
