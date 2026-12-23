@@ -2,12 +2,11 @@ name: iOS diagnostic build
 on:
   workflow_dispatch:
   pull_request:
-  push:
-    branches:
-      - main
-      - 'cursor/**'
 permissions:
   contents: read
+concurrency:
+  group: ios-diagnostic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-15
