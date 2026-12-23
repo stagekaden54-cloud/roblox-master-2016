@@ -26,27 +26,17 @@ build_openssl() {
     echo "OpenSSL already prepared"
     return
   fi
-  local src="$WORKDIR/openssl-1.0.2u"
+  local src="$WORKDIR/openssl-1.1.1w"
   if [[ ! -d "$src" ]]; then
     curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
-      https://www.openssl.org/source/old/1.0.2/openssl-1.0.2u.tar.gz -o "$WORKDIR/openssl-1.0.2u.tar.gz"
-    tar -xzf "$WORKDIR/openssl-1.0.2u.tar.gz" -C "$WORKDIR"
+      https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz -o "$WORKDIR/openssl-1.1.1w.tar.gz"
+    tar -xzf "$WORKDIR/openssl-1.1.1w.tar.gz" -C "$WORKDIR"
   fi
   pushd "$src" >/dev/null
   make distclean >/dev/null 2>&1 || true
-  export CC="$(xcrun --sdk iphoneos --find clang)"
-  export CROSS_TOP="$(dirname "$(dirname "$(xcrun --sdk iphoneos --find clang)")")"
-  # CROSS_TOP/CROSS_SDK are used by OpenSSL's iphoneos-cross target.
-  export CROSS_TOP="/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer"
-  export CROSS_SDK="iPhoneOS.sdk"
-  ./Configure iphoneos-cross no-shared no-asm --openssldir="$OPENSSL_PREFIX" >/dev/null
-  # Modern clang is stricter about this 2016-era Configure output.
-  perl -i -pe 's/^CFLAG=(.*)/CFLAG=$1 -Wno-error=implicit-function-declaration -Wno-error=implicit-int -fPIC -miphoneos-version-min='"$MIN_IOS"'/' Makefile
-  make -j"$(sysctl -n hw.ncpu)" build_libs
-  mkdir -p "$OPENSSL_PREFIX/lib" "$OPENSSL_PREFIX/include"
-  cp libcrypto.a libssl.a "$OPENSSL_PREFIX/lib/"
-  rm -rf "$OPENSSL_PREFIX/include/openssl"
-  cp -R include/openssl "$OPENSSL_PREFIX/include/"
+  ./Configure ios64-xcrun no-shared no-asm --prefix="$OPENSSL_PREFIX" --openssldir="$OPENSSL_PREFIX" -miphoneos-version-min="$MIN_IOS"
+  make -j"$(sysctl -n hw.ncpu)"
+  make install_sw
   popd >/dev/null
 }
 
@@ -78,8 +68,7 @@ build_curl() {
     --without-nghttp2 \
     --without-brotli \
     --without-zstd \
-    --with-secure-transport \
-    --without-ssl
+    --with-secure-transport
   make -j"$(sysctl -n hw.ncpu)"
   make install
   popd >/dev/null
