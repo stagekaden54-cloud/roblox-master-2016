@@ -428,17 +428,18 @@ MAT_M = r"""
 @end
 """
 
-FBSDK_STUB_H = r"""
-#import <Foundation/Foundation.h>
-@interface FBSDKStub : NSObject
-@end
-"""
-
-FBSDK_STUB_M = r"""
-#import "%s.h"
-@implementation FBSDKStub
-@end
-"""
+def fbsdk_stub(name: str) -> tuple[str, str]:
+    header = (
+        '#import <Foundation/Foundation.h>\n'
+        '@interface %sStub : NSObject\n'
+        '@end\n'
+    ) % name
+    impl = (
+        '#import "%s.h"\n'
+        '@implementation %sStub\n'
+        '@end\n'
+    ) % (name, name)
+    return header, impl
 
 GAI_HEADERS = {
     "GAI.h": r"""
@@ -544,14 +545,10 @@ def main() -> int:
                    {"Gigya.h": GIGYA_H}, {"Gigya.m": GIGYA_M})
     make_framework(sdk, contrib / "iOS/FacebookSDK/FacebookSDK.framework", "FacebookSDK",
                    {"FacebookSDK.h": FACEBOOK_H}, {"FacebookSDK.m": FACEBOOK_M})
-    make_framework(sdk, contrib / "iOS/FacebookSDK/FBAudienceNetwork.framework", "FBAudienceNetwork",
-                   {"FBAudienceNetwork.h": FBSDK_STUB_H}, {"FBAudienceNetwork.m": FBSDK_STUB_M % "FBAudienceNetwork"})
-    make_framework(sdk, contrib / "iOS/FacebookSDK/FBSDKCoreKit.framework", "FBSDKCoreKit",
-                   {"FBSDKCoreKit.h": FBSDK_STUB_H}, {"FBSDKCoreKit.m": FBSDK_STUB_M % "FBSDKCoreKit"})
-    make_framework(sdk, contrib / "iOS/FacebookSDK/FBSDKLoginKit.framework", "FBSDKLoginKit",
-                   {"FBSDKLoginKit.h": FBSDK_STUB_H}, {"FBSDKLoginKit.m": FBSDK_STUB_M % "FBSDKLoginKit"})
-    make_framework(sdk, contrib / "iOS/FacebookSDK/FBSDKShareKit.framework", "FBSDKShareKit",
-                   {"FBSDKShareKit.h": FBSDK_STUB_H}, {"FBSDKShareKit.m": FBSDK_STUB_M % "FBSDKShareKit"})
+    for kit in ("FBAudienceNetwork", "FBSDKCoreKit", "FBSDKLoginKit", "FBSDKShareKit"):
+        header, impl = fbsdk_stub(kit)
+        make_framework(sdk, contrib / ("iOS/FacebookSDK/%s.framework" % kit), kit,
+                       {"%s.h" % kit: header}, {"%s.m" % kit: impl})
     make_framework(sdk, contrib / "iOS/Bolts/1.1.4/Bolts.framework", "Bolts",
                    {"Bolts.h": BOLTS_H}, {"Bolts.m": BOLTS_M})
     make_framework(sdk, contrib / "iOS/GooglePlus/1.7.1/GooglePlus.framework", "GooglePlus",
