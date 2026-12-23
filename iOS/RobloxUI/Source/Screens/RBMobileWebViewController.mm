@@ -563,7 +563,7 @@ DYNAMIC_FASTFLAGVARIABLE(EnableWebKit, false);
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
 {
-    BOOL allowNavigationAction = [self shouldStartNavigationActionWithRequest:navigationAction.request navigationType:navigationAction.navigationType];
+    BOOL allowNavigationAction = [self shouldStartNavigationActionWithRequest:navigationAction.request navigationType:(UIWebViewNavigationType)navigationAction.navigationType];
     if (nil != decisionHandler) {
         if (allowNavigationAction) {
             decisionHandler(WKNavigationActionPolicyAllow);
