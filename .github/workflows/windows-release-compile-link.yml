@@ -227,6 +227,18 @@ jobs:
           Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
           "Disabled optional W3C libwww POSIX regex support for MSVC" | Tee-Object -Append build-logs/network-dependencies.txt
 
+          $w3cParseHeader = Join-Path $w3cTarget "Library\src\HTParse.h"
+          if (-not (Test-Path -LiteralPath $w3cParseHeader -PathType Leaf)) {
+            throw "W3C libwww HTParse.h was not staged"
+          }
+          $w3cParseText = Get-Content -LiteralPath $w3cParseHeader -Raw
+          $w3cParseText = $w3cParseText -replace '(?m)^\s*#\s*define\s+PARSE_ANCHOR\b[^\r\n]*', '/* PARSE_ANCHOR renamed: conflicts with Windows SDK urlmon.h PARSEACTION. */'
+          if ($w3cParseText -match '(?m)^\s*#\s*define\s+PARSE_ANCHOR\b') {
+            throw "W3C libwww PARSE_ANCHOR macro remained after Windows SDK compatibility patch"
+          }
+          Set-Content -LiteralPath $w3cParseHeader -Value $w3cParseText -Encoding ascii
+          "Patched W3C libwww PARSE_ANCHOR macro for Windows SDK compatibility" | Tee-Object -Append build-logs/network-dependencies.txt
+
           foreach ($source in @("HTList.c", "HTTrace.c", "HTMemory.c", "HTParse.c", "HTString.c")) {
             if (-not (Test-Path (Join-Path $w3cTarget "Library\src\$source"))) {
               throw "W3C libwww source file was not staged: $source"
