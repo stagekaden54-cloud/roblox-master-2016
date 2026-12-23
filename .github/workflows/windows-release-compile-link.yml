@@ -84,7 +84,7 @@ jobs:
           Move-Item (Join-Path $boostExtract "boost_1_56_0") $boostTarget
 
           $boostUserConfig = Join-Path $boostTarget "boost\config\user.hpp"
-          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n"
+          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n#define BOOST_ALL_NO_LIB`n"
           Set-Content -Path $boostUserConfig -Value $boostUserText -Encoding ascii
 
           $boostFposConfig = Join-Path $boostTarget "boost\iostreams\detail\config\fpos.hpp"
