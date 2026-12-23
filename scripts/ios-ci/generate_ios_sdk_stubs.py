@@ -100,7 +100,7 @@ def make_framework(sdk: str, framework_dir: Path, name: str, headers: dict[str, 
 
 CRASHLYTICS_H = r"""
 #import <Foundation/Foundation.h>
-#define CLS_LOG(__FORMAT__, ...) NSLog(__FORMAT__, ##__VA_ARGS__)
+#define CLS_LOG(__FORMAT__, ...) NSLog([NSString stringWithUTF8String:(__FORMAT__)], ##__VA_ARGS__)
 @interface Crashlytics : NSObject
 + (Crashlytics *)startWithAPIKey:(NSString *)apiKey;
 + (Crashlytics *)sharedInstance;
