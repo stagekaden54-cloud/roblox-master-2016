@@ -54,10 +54,12 @@ build_curl() {
   pushd "$src" >/dev/null
   make distclean >/dev/null 2>&1 || true
   export CC="$(xcrun --sdk iphoneos --find clang)"
-  export CFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$MIN_IOS -fPIC"
+  export CFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$MIN_IOS -fPIC -DHAVE_FCNTL_O_NONBLOCK=1"
   export LDFLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$MIN_IOS"
+  # Cross-compiling for iOS cannot run feature tests, so seed the non-blocking
+  # socket check that curl otherwise leaves unset.
   ./configure \
-    --host=aarch64-apple-darwin \
+    --host=arm-apple-darwin \
     --prefix="$CURL_PREFIX" \
     --enable-static \
     --disable-shared \
@@ -68,7 +70,8 @@ build_curl() {
     --without-nghttp2 \
     --without-brotli \
     --without-zstd \
-    --with-secure-transport
+    --with-secure-transport \
+    curl_cv_func_fcntl_o_nonblock=yes
   make -j"$(sysctl -n hw.ncpu)"
   make install
   popd >/dev/null
