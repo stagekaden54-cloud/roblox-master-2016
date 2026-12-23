@@ -189,7 +189,8 @@ jobs:
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             OTHER_CPLUSPLUSFLAGS="\$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations -Wno-c++11-narrowing" \
             OTHER_CFLAGS="\$(inherited) -Wno-deprecated-declarations -Wno-error=deprecated-declarations" \
-            HEADER_SEARCH_PATHS="\$(inherited) $CONTRIB_PATH/iOS/universal/openssl/openssl-1.0.2c/include $CONTRIB_PATH/iOS/universal/curl/curl-7.43.0/include $CONTRIB_PATH/SDL2/include $CONTRIB_PATH/SDL2.0.4/include" \
+            GCC_PREPROCESSOR_DEFINITIONS="\$(inherited) HAVE_CONFIG_H" \
+            HEADER_SEARCH_PATHS="\$(inherited) $CONTRIB_PATH/iOS/universal/openssl/openssl-1.0.2c/include $CONTRIB_PATH/iOS/universal/curl/curl-7.43.0/include $CONTRIB_PATH/SDL2/include $CONTRIB_PATH/SDL2.0.4/include $CONTRIB_PATH/w3c-libwww-5.4.0/Library/src" \
             build 2>&1 | tee diagnostics/build.log
           APP_PATH=$(find iOS/build "$HOME/Library/Developer/Xcode/DerivedData" -name 'Roblox.app' -type d 2>/dev/null | head -1 || true)
           if [ -n "${APP_PATH:-}" ]; then

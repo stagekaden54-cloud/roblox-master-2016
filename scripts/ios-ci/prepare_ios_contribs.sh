@@ -74,13 +74,58 @@ build_curl() {
   popd >/dev/null
 }
 
+stage_libwww() {
+  local dest="$CONTRIB_PATH/w3c-libwww-5.4.0"
+  if [[ -f "$dest/Library/src/wwwsys.h" && -f "$dest/Library/src/wwwconf.h" && -f "$dest/Library/src/HTTrace.c" && -f "$dest/Library/src/HTParse.c" ]]; then
+    echo "w3c-libwww already prepared"
+    return
+  fi
+  local archive="$WORKDIR/w3c-libwww-5.4.0.tgz"
+  curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
+    https://www.w3.org/Library/Distribution/old/w3c-libwww-5.4.0.tgz -o "$archive"
+  rm -rf "$WORKDIR/w3c-extract" "$dest"
+  mkdir -p "$WORKDIR/w3c-extract"
+  tar -xzf "$archive" -C "$WORKDIR/w3c-extract"
+  local extracted="$WORKDIR/w3c-extract/w3c-libwww-5.4.0"
+  test -f "$extracted/Library/src/wwwsys.h"
+  test -f "$extracted/Library/src/HTParse.c"
+  test -f "$extracted/Library/src/HTTrace.c"
+  cp -R "$extracted" "$dest"
+  pushd "$dest" >/dev/null
+  chmod +x configure
+  if ! ./configure --disable-shared --without-zlib --without-mysql; then
+    echo "libwww configure failed; writing a POSIX wwwconf.h fallback"
+    cat > wwwconf.h <<'EOF'
+#define STDC_HEADERS 1
+#define HAVE_STDIO_H 1
+#define HAVE_STRING_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_FCNTL_H 1
+#define HAVE_LIMITS_H 1
+#define HAVE_SYS_WAIT_H 1
+#define HAVE_STRCHR 1
+#define HAVE_MEMCPY 1
+EOF
+  fi
+  test -f wwwconf.h
+  cp wwwconf.h Library/src/wwwconf.h
+  popd >/dev/null
+}
+
 build_openssl
 build_curl
+stage_libwww
 python3 "$ROOT/scripts/ios-ci/generate_ios_sdk_stubs.py" "$CONTRIB_PATH"
 
 test -f "$OPENSSL_PREFIX/lib/libcrypto.a"
 test -f "$OPENSSL_PREFIX/lib/libssl.a"
 test -f "$CURL_PREFIX/lib/libcurl.a"
+test -f "$CONTRIB_PATH/w3c-libwww-5.4.0/Library/src/wwwsys.h"
+test -f "$CONTRIB_PATH/w3c-libwww-5.4.0/Library/src/wwwconf.h"
+test -f "$CONTRIB_PATH/w3c-libwww-5.4.0/Library/src/HTTrace.c"
 test -f "$CONTRIB_PATH/iOS/Crashlytics/Crashlytics.framework/Crashlytics"
 test -f "$CONTRIB_PATH/iOS/GoogleAnalyticsSDK/GoogleAnalyticsServicesiOS_3.08/libGoogleAnalyticsServices.a"
 echo "iOS contribs ready at $CONTRIB_PATH"

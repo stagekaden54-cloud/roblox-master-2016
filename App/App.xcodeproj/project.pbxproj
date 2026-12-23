@@ -1481,6 +1481,7 @@
 		52F2CEBB13ABF5B4009491EA /* MegaClusterPoly.h in Headers */ = {isa = PBXBuildFile; fileRef = 52F2CEB713ABF5B4009491EA /* MegaClusterPoly.h */; };
 		52F2CEBC13ABF5B4009491EA /* PolyCellContact.h in Headers */ = {isa = PBXBuildFile; fileRef = 52F2CEB813ABF5B4009491EA /* PolyCellContact.h */; };
 		560551C117E7B68900C8F0C2 /* StringConv.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 56712B4517E13134007B7E17 /* StringConv.cpp */; };
+		A096BEEF1A01C935004EB61A /* HTTrace.c in Sources */ = {isa = PBXBuildFile; fileRef = A096BEEF1A01C935004EB619 /* HTTrace.c */; };
 		561C83EB1A01C935004EB619 /* HTList.c in Sources */ = {isa = PBXBuildFile; fileRef = 561C83E31A01C935004EB619 /* HTList.c */; };
 		561C83EC1A01C935004EB619 /* HTList.c in Sources */ = {isa = PBXBuildFile; fileRef = 561C83E31A01C935004EB619 /* HTList.c */; };
 		561C83ED1A01C935004EB619 /* HTList.c in Sources */ = {isa = PBXBuildFile; fileRef = 561C83E31A01C935004EB619 /* HTList.c */; };
@@ -3108,6 +3109,7 @@
 		52F2CEB613ABF5B4009491EA /* MegaClusterMesh.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MegaClusterMesh.h; sourceTree = "<group>"; };
 		52F2CEB713ABF5B4009491EA /* MegaClusterPoly.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MegaClusterPoly.h; sourceTree = "<group>"; };
 		52F2CEB813ABF5B4009491EA /* PolyCellContact.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PolyCellContact.h; sourceTree = "<group>"; };
+		A096BEEF1A01C935004EB619 /* HTTrace.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = HTTrace.c; path = "w3c-libwww-5.4.0/Library/src/HTTrace.c"; sourceTree = CONTRIB_PATH; };
 		561C83E31A01C935004EB619 /* HTList.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = HTList.c; path = "w3c-libwww-5.4.0/Library/src/HTList.c"; sourceTree = CONTRIB_PATH; };
 		561C83E41A01C935004EB619 /* HTList.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = HTList.h; path = "w3c-libwww-5.4.0/Library/src/HTList.h"; sourceTree = CONTRIB_PATH; };
 		561C83E51A01C935004EB619 /* HTMemory.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = HTMemory.c; path = "w3c-libwww-5.4.0/Library/src/HTMemory.c"; sourceTree = CONTRIB_PATH; };
@@ -4257,6 +4259,7 @@
 				561C83E81A01C935004EB619 /* HTParse.h */,
 				561C83E91A01C935004EB619 /* HTString.c */,
 				561C83EA1A01C935004EB619 /* HTString.h */,
+				A096BEEF1A01C935004EB619 /* HTTrace.c */,
 			);
 			name = libwww;
 			sourceTree = "<group>";
@@ -6704,6 +6707,7 @@
 				1F28476015E7075700120D64 /* AnimationTrack.cpp in Sources */,
 				1F28476115E7075700120D64 /* AnimationTrackState.cpp in Sources */,
 				561C83EC1A01C935004EB619 /* HTList.c in Sources */,
+				A096BEEF1A01C935004EB61A /* HTTrace.c in Sources */,
 				1F28476215E7075700120D64 /* Animator.cpp in Sources */,
 				1F28476315E7075700120D64 /* ArcHandles.cpp in Sources */,
 				1F28476415E7075700120D64 /* Backpack.cpp in Sources */,
@@ -8959,6 +8963,7 @@
 					"$(inherited)",
 					RBX_PLATFORM_IOS,
 					LUA_USE_MKSTEMP,
+					HAVE_CONFIG_H,
 				);
 				GCC_SYMBOLS_PRIVATE_EXTERN = YES;
 				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
@@ -9018,6 +9023,7 @@
 					"$(inherited)",
 					RBX_PLATFORM_IOS,
 					LUA_USE_MKSTEMP,
+					HAVE_CONFIG_H,
 				);
 				GCC_SYMBOLS_PRIVATE_EXTERN = YES;
 				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
@@ -9352,6 +9358,7 @@
 					"$(inherited)",
 					RBX_PLATFORM_IOS,
 					LUA_USE_MKSTEMP,
+					HAVE_CONFIG_H,
 				);
 				GCC_SYMBOLS_PRIVATE_EXTERN = YES;
 				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
