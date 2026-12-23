@@ -170,7 +170,7 @@ jobs:
           $zlibTargetLib = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8\lib"
           New-Item -ItemType Directory -Force -Path $zlibTargetLib | Out-Null
           Copy-Item $zlibLibrary.FullName (Join-Path $zlibTargetLib "zlib.lib") -Force
-          "Built repository zlib with ZLIB_WINAPI" | Tee-Object -Append build-logs/network-dependencies.txt
+          "Built repository zlib with ZLIB_WINAPI and cdecl aliases" | Tee-Object -Append build-logs/network-dependencies.txt
 
           $opensslOut = Join-Path $opensslRoot "build-VS2022\Win32\Release"
           New-Item -ItemType Directory -Force -Path $opensslOut | Out-Null
