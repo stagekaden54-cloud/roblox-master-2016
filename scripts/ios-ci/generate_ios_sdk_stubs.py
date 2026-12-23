@@ -236,6 +236,19 @@ FACEBOOK_H = r"""
 @interface FBAppEvents : NSObject
 + (void)activateApp;
 @end
+@interface FBLinkShareParams : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSURL *link;
+@property (nonatomic, copy) NSURL *picture;
+@end
+typedef void (^FBDialogAppCallCompletionHandler)(FBAppCall *call, NSDictionary *results, NSError *error);
+@interface FBDialogs : NSObject
++ (BOOL)canPresentOSIntegratedShareDialog;
++ (BOOL)canPresentShareDialogWithParams:(FBLinkShareParams *)params;
++ (FBAppCall *)presentShareDialogWithParams:(FBLinkShareParams *)params
+                                clientState:(NSDictionary *)clientState
+                                    handler:(FBDialogAppCallCompletionHandler)handler;
+@end
 """
 
 FACEBOOK_M = r"""
@@ -249,6 +262,18 @@ FACEBOOK_M = r"""
 @end
 @implementation FBAppEvents
 + (void)activateApp {}
+@end
+@implementation FBLinkShareParams
+@end
+@implementation FBDialogs
++ (BOOL)canPresentOSIntegratedShareDialog { return NO; }
++ (BOOL)canPresentShareDialogWithParams:(FBLinkShareParams *)params { return NO; }
++ (FBAppCall *)presentShareDialogWithParams:(FBLinkShareParams *)params
+                                clientState:(NSDictionary *)clientState
+                                    handler:(FBDialogAppCallCompletionHandler)handler {
+    if (handler) handler(nil, nil, nil);
+    return nil;
+}
 @end
 """
 
