@@ -7,6 +7,10 @@
 #include "rbx/Log.h"
 #include "rbx/Profiler.h"
 
+#if defined(__ANDROID__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
+
 using namespace RBX;
 using boost::shared_ptr;
 

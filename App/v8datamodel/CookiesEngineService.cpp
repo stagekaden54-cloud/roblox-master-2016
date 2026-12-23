@@ -4,6 +4,10 @@
 #include "CookiesEngine.h"
 #include "format_string.h"
 
+#if defined(__ANDROID__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
+
 namespace RBX
 {
 	const char* const sCookiesService = "CookiesService";

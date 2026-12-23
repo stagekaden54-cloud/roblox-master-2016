@@ -1,6 +1,7 @@
 #include "CookiesEngine.h"
 #include "../format_string.h"
 #include <vector>
+#include <unistd.h>
 
 #define RBX_PLIST_KEY "CPath"
 #define RBX_PLAYER_BUNDLE_ID "com.roblox.RobloxPlayer"
