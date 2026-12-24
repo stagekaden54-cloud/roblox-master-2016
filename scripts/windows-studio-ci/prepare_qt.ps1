@@ -35,6 +35,78 @@ if (-not (Test-Path (Join-Path $source "configure.exe"))) {
   throw "Qt 4.8.5 source is missing configure.exe"
 }
 
+function Update-QtSourceFile([string]$relativePath, [string]$oldText, [string]$newText) {
+  $path = Join-Path $source $relativePath
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+    throw "Qt patch target missing: $relativePath"
+  }
+  $text = [IO.File]::ReadAllText($path) -replace "`r`n", "`n"
+  $oldNorm = $oldText -replace "`r`n", "`n"
+  $newNorm = $newText -replace "`r`n", "`n"
+  if (-not $text.Contains($oldNorm)) {
+    throw "Qt patch context missing in $relativePath"
+  }
+  [IO.File]::WriteAllText($path, $text.Replace($oldNorm, $newNorm))
+}
+
+# Qt 4.8.5 JavaScriptCore/WebKit headers conflict with MSVC 2015+ stdint/cstdint.
+Update-QtSourceFile "src\3rdparty\javascriptcore\WebKit.pri" `
+  "win32-msvc*|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32" `
+  "win32-msvc2008|win32-msvc2010|win32-msvc2012|win32-msvc2013|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32"
+Update-QtSourceFile "src\3rdparty\webkit\Source\WebKit.pri" `
+  "win32-msvc*|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32" `
+  "win32-msvc2008|win32-msvc2010|win32-msvc2012|win32-msvc2013|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32"
+
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\StringExtras.h" `
+  "inline int snprintf(char* buffer, size_t count, const char* format, ...)" `
+  "#if _MSC_VER < 1900`r`ninline int snprintf(char* buffer, size_t count, const char* format, ...)"
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\StringExtras.h" `
+  "    return result;`r`n}`r`n`r`n#if COMPILER(MSVC7) || OS(WINCE)" `
+  "    return result;`r`n}`r`n#endif`r`n`r`n#if COMPILER(MSVC7) || OS(WINCE)"
+
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\StringExtras.h" `
+  "inline int snprintf(char* buffer, size_t count, const char* format, ...)" `
+  "#if _MSC_VER < 1900`r`ninline int snprintf(char* buffer, size_t count, const char* format, ...)"
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\StringExtras.h" `
+  "    return result;`r`n}`r`n`r`ninline double wtf_vsnprintf" `
+  "    return result;`r`n}`r`n#endif`r`n`r`ninline double wtf_vsnprintf"
+
+$typeTraitsOld = "    template<typename T> struct HasTrivialConstructor : public std::tr1::has_trivial_constructor<T> { };`n    template<typename T> struct HasTrivialDestructor : public std::tr1::has_trivial_destructor<T> { };"
+$typeTraitsNew = "#if defined(_MSC_VER) && (_MSC_VER >= 1900)`n    template<typename T> struct HasTrivialConstructor : public std::is_trivially_default_constructible<T> { };`n    template<typename T> struct HasTrivialDestructor : public std::is_trivially_destructible<T> { };`n#else`n    template<typename T> struct HasTrivialConstructor : public std::tr1::has_trivial_constructor<T> { };`n    template<typename T> struct HasTrivialDestructor : public std::tr1::has_trivial_destructor<T> { };`n#endif"
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\TypeTraits.h" $typeTraitsOld $typeTraitsNew
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\TypeTraits.h" $typeTraitsOld $typeTraitsNew
+
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\runtime\ArgList.h" `
+  "        void operator delete(void*, size_t);" `
+  "#if !(defined(_MSC_VER) && (_MSC_VER >= 1900))`r`n        void operator delete(void*, size_t);`r`n#endif"
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\runtime\ArgList.h" `
+  "        void operator delete(void*, size_t);" `
+  "#if !(defined(_MSC_VER) && (_MSC_VER >= 1900))`r`n        void operator delete(void*, size_t);`r`n#endif"
+
+$hashSetInsert = @"
+        friend void deleteAllValues<>(const HashSet&);
+        friend void fastDeleteAllValues<>(const HashSet&);
+
+#if COMPILER(MSVC) && _MSC_VER >= 1700
+        pair<iterator, bool> iterator_const_cast(const pair<typename HashTableType::iterator, bool>& p)
+        {
+            return make_pair(iterator(HashTableType::const_iterator(p.first)), p.second);
+        }
+#endif
+        HashTableType m_impl;
+"@
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\HashSet.h" `
+  "        friend void deleteAllValues<>(const HashSet&);`n        friend void fastDeleteAllValues<>(const HashSet&);`n`n        HashTableType m_impl;" `
+  $hashSetInsert.TrimEnd()
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\HashSet.h" `
+  "        return m_impl.add(value);" `
+  "#if COMPILER(MSVC) && _MSC_VER >= 1700`r`n        return iterator_const_cast(m_impl.add(value));`r`n#else`r`n        return m_impl.add(value);`r`n#endif"
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\HashSet.h" `
+  "        return m_impl.template addPassingHashCode<T, T, Adapter>(value, value);" `
+  "#if COMPILER(MSVC) && _MSC_VER >= 1700`r`n        return iterator_const_cast(m_impl.template addPassingHashCode<T, T, Adapter>(value, value));`r`n#else`r`n        return m_impl.template addPassingHashCode<T, T, Adapter>(value, value);`r`n#endif"
+
+Write-Host "Applied Qt 4.8.5 MSVC compatibility patches"
+
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $vswhere)) { throw "vswhere.exe was not found" }
 $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
