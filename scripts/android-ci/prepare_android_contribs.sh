@@ -34,7 +34,8 @@ export ANDROID_NDK="$NDK"
 export ANDROID_DEV="$SYSROOT/usr"
 export CFLAGS="--sysroot=$SYSROOT -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC"
 export CXXFLAGS="$CFLAGS -I$GNUSTL/include -I$GNUSTL/libs/armeabi-v7a/include -I$GNUSTL/include/backward"
-export LDFLAGS="--sysroot=$SYSROOT"
+export LDFLAGS="--sysroot=$SYSROOT -L$GNUSTL/libs/armeabi-v7a"
+export LIBS="-lgnustl_static -lsupc++"
 
 if [[ ! -f "$ANDROID_DEV/include/stdlib.h" ]]; then
   echo "Android sysroot headers were not found at $ANDROID_DEV" >&2
@@ -209,7 +210,8 @@ prepare_breakpad() {
 
   pushd "$src" >/dev/null
   ./configure --host=arm-linux-androideabi --disable-tools --disable-processor
-  make -j"$(nproc)"
+  # Only the client static library is needed; unit-test helpers are not.
+  make -j"$(nproc)" src/client/linux/libbreakpad_client.a || make -j"$(nproc)"
   popd >/dev/null
 
   local built
