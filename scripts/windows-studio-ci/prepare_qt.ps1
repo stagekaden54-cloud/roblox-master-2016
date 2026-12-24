@@ -107,6 +107,20 @@ Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\HashSet.h" `
   "        return m_impl.template addPassingHashCode<T, T, Adapter>(value, value);" `
   "#if COMPILER(MSVC) && _MSC_VER >= 1700`r`n        return iterator_const_cast(m_impl.template addPassingHashCode<T, T, Adapter>(value, value));`r`n#else`r`n        return m_impl.template addPassingHashCode<T, T, Adapter>(value, value);`r`n#endif"
 
+# MSVC 2013+ already provides round/signbit; Qt 4.8.5 still redefines them.
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\MathExtras.h" `
+  "#if COMPILER(MSVC) || COMPILER(RVCT)" `
+  "#if (COMPILER(MSVC) && _MSC_VER < 1800) || COMPILER(RVCT)"
+Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\MathExtras.h" `
+  "#if COMPILER(MSVC)`n`ninline bool isinf(double num)" `
+  "#if COMPILER(MSVC) && _MSC_VER < 1800`n`ninline bool isinf(double num)"
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\MathExtras.h" `
+  "#if COMPILER(MSVC) || (COMPILER(RVCT) && !(RVCT_VERSION_AT_LEAST(3, 0, 0, 0)))" `
+  "#if (COMPILER(MSVC) && _MSC_VER < 1800) || (COMPILER(RVCT) && !(RVCT_VERSION_AT_LEAST(3, 0, 0, 0)))"
+Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\MathExtras.h" `
+  "#if COMPILER(MSVC)`n// The 64bit version of abs()" `
+  "#if COMPILER(MSVC) && _MSC_VER < 1800`n// The 64bit version of abs()"
+
 Write-Host "Applied Qt 4.8.5 MSVC compatibility patches"
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
