@@ -29,11 +29,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up JDK 8
+      - name: Set up JDK 17 for sdkmanager
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "8"
+          java-version: "17"
 
       - name: Install host packages
         run: |
@@ -124,6 +124,12 @@ jobs:
           cp "$SO_PATH" Android/NativeShell/libs/armeabi-v7a/libroblox.so
           cp fmod/Android/armeabi-v7a/libfmod.so Android/NativeShell/libs/armeabi-v7a/libfmod.so
           file cmake/libs/armeabi-v7a/libroblox.so | tee native-lib.txt
+
+      - name: Set up JDK 8 for Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
 
       - name: Pack Android assets and assemble debug APK
         env:
