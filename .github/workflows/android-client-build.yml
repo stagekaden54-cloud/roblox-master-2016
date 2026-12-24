@@ -115,7 +115,7 @@ jobs:
             -DVFPV3=1 \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -G Ninja
+            -G "Unix Makefiles"
           cmake --build "$BUILD_DIR" --parallel "$(nproc)"
           SO_PATH="$(find "$BUILD_DIR" -name 'libroblox.so' | head -n 1)"
           test -n "$SO_PATH"
