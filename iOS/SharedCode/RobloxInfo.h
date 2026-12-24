@@ -23,6 +23,7 @@
 +(NSString*) getDomainString;
 +(NSString*) getWWWBaseUrl;
 +(NSString*) getSecureBaseUrl;
++(BOOL) allowsInsecureHttpForCurrentHost;
 +(NSString*) getStoryboardName;
 +(NSString*) deviceOSVersion;
 +(NSString*) appVersion;

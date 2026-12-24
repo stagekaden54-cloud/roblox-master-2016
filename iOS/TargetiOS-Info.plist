@@ -54,6 +54,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>1.0</string>
+	<key>RbxAllowHttpLogin</key>
+	<true/>
 	<key>RbxApiBaseUrl</key>
 	<string>http://api.freblx.com</string>
 	<key>RbxBaseUrl</key>

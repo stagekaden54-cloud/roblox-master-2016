@@ -38,6 +38,8 @@
 	<integer>100</integer>
 	<key>GuiBuilderDisplayStatsIndex</key>
 	<integer>0</integer>
+	<key>RbxAllowHttpLogin</key>
+	<true/>
 	<key>RbxApiBaseUrl</key>
 	<string>http://api.freblx.com/</string>
 	<key>RbxBaseMobileUrl</key>

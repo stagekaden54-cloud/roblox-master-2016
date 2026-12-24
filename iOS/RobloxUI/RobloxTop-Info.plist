@@ -52,6 +52,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>2014 ROBLOX Inc.</string>
+	<key>RbxAllowHttpLogin</key>
+	<true/>
 	<key>RbxApiBaseUrl</key>
 	<string>http://api.freblx.com/</string>
 	<key>RbxBaseMobileUrl</key>
