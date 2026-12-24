@@ -50,12 +50,14 @@ function Update-QtSourceFile([string]$relativePath, [string]$oldText, [string]$n
 }
 
 # Qt 4.8.5 JavaScriptCore/WebKit headers conflict with MSVC 2015+ stdint/cstdint.
+# The CI qmake platform stays win32-msvc2012, but the compiler is MSVC 2022, so
+# drop the os-win32 compatibility headers entirely.
 Update-QtSourceFile "src\3rdparty\javascriptcore\WebKit.pri" `
   "win32-msvc*|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32" `
-  "win32-msvc2008|win32-msvc2010|win32-msvc2012|win32-msvc2013|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32"
+  "# os-win32 stdint headers omitted: MSVC 2022 provides stdint.h"
 Update-QtSourceFile "src\3rdparty\webkit\Source\WebKit.pri" `
   "win32-msvc*|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32" `
-  "win32-msvc2008|win32-msvc2010|win32-msvc2012|win32-msvc2013|win32-icc: INCLUDEPATH += `$`$PWD/JavaScriptCore/os-win32"
+  "# os-win32 stdint headers omitted: MSVC 2022 provides stdint.h"
 
 Update-QtSourceFile "src\3rdparty\javascriptcore\JavaScriptCore\wtf\StringExtras.h" `
   "inline int snprintf(char* buffer, size_t count, const char* format, ...)" `
