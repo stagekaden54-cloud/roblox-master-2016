@@ -54,7 +54,7 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 custom:hintText="New password"
-                custom:errorText="Passwords don't match"
+                custom:errorText="Passwords don\'t match"
                 style="@style/Theme.Roblox.EditText"
                 android:layout_marginTop="10dp" />
             <com.roblox.client.components.RbxEditText

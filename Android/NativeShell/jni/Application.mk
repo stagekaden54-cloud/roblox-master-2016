@@ -4,3 +4,4 @@ APP_GNUSTL_FORCE_CPP_FEATURES := exceptions rtti
 
 APP_MODULES := roblox fmod
 APP_PLATFORM := android-15
+APP_ABI := armeabi-v7a

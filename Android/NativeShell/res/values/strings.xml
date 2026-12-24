@@ -260,7 +260,7 @@
 <string name="WaitForAnotherCatalogPurchase"><![CDATA[Please wait for some time before making Catalog purchase]]></string>
 
 <!-- App Rating Strings  -->
-<string name="RatingString"><![CDATA[If you enjoy using StudWorks, would you please rate it? It won't take more than a minute.]]></string>
+<string name="RatingString"><![CDATA[If you enjoy using StudWorks, would you please rate it? It won\'t take more than a minute.]]></string>
 <string name="RatingTitle"><![CDATA[Rate StudWorks]]></string>
 <string name="RatingYesButton"><![CDATA[Rate StudWorks]]></string>
 <string name="RatingNoThanksButton"><![CDATA[No, Thanks]]></string>

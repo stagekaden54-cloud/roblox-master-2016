@@ -14,4 +14,4 @@ dependencies {
     provided 'com.android.support:support-annotations:22.1.1'
 }
 
-apply from: 'https://raw.github.com/hdodenhof/gradle-mvn-push/master/gradle-mvn-push.gradle'
+// Publishing helper is unused by the app build and the original raw.github.com URL is gone.

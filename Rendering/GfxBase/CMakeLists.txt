@@ -2,7 +2,7 @@ include(App)
 
 include_directories(include)
 include_directories(../g3d/include)
-include_directories(../RbxG3d/include)
+include_directories(../RbxG3D/include)
 include_directories(../AppDraw/include)
 
 list(APPEND HEADERS include/GfxBase/FrameRateManager.h)
