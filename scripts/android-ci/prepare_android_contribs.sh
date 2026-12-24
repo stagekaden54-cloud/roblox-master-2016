@@ -28,9 +28,17 @@ export CXX=arm-linux-androideabi-g++
 export AR=arm-linux-androideabi-ar
 export RANLIB=arm-linux-androideabi-ranlib
 export STRIP=arm-linux-androideabi-strip
+export ANDROID_NDK_ROOT="$NDK"
+export ANDROID_NDK="$NDK"
+export ANDROID_DEV="$SYSROOT/usr"
 export CFLAGS="--sysroot=$SYSROOT -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC"
 export CXXFLAGS="$CFLAGS"
 export LDFLAGS="--sysroot=$SYSROOT"
+
+if [[ ! -f "$ANDROID_DEV/include/stdlib.h" ]]; then
+  echo "Android sysroot headers were not found at $ANDROID_DEV" >&2
+  exit 1
+fi
 
 download() {
   local url="$1"
@@ -103,6 +111,7 @@ prepare_curl() {
     --prefix="$dest" \
     --disable-shared \
     --enable-static \
+    --with-sysroot="$SYSROOT" \
     --with-ssl="$ABI_PREFIX/openssl" \
     --without-zlib \
     --without-libidn \
