@@ -22,17 +22,8 @@ if [[ ! -x "$TOOLCHAIN/bin/arm-linux-androideabi-gcc" ]]; then
   exit 1
 fi
 
-STANDALONE="$WORKDIR/android-toolchain"
-if [[ ! -x "$STANDALONE/bin/arm-linux-androideabi-g++" ]]; then
-  "$NDK/build/tools/make-standalone-toolchain.sh" \
-    --platform=android-15 \
-    --toolchain=arm-linux-androideabi-4.9 \
-    --system=linux-x86_64 \
-    --install-dir="$STANDALONE"
-fi
-
 GNUSTL="$NDK/sources/cxx-stl/gnu-libstdc++/4.9"
-export PATH="$STANDALONE/bin:$TOOLCHAIN/bin:$PATH"
+export PATH="$TOOLCHAIN/bin:$PATH"
 export CC=arm-linux-androideabi-gcc
 export CXX=arm-linux-androideabi-g++
 export AR=arm-linux-androideabi-ar
