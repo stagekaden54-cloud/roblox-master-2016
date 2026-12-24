@@ -103,8 +103,10 @@ jobs:
           set -euo pipefail
           BUILD_DIR="$GITHUB_WORKSPACE/build-android"
           mkdir -p "$BUILD_DIR"
+          # The legacy Android toolchain searches for host tools only inside the NDK.
           cmake -S "$GITHUB_WORKSPACE" -B "$BUILD_DIR" \
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/cmake/Toolchains/android.toolchain.cmake" \
+            -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DANDROID_NDK="$ANDROID_NDK" \
             -DANDROID_TOOLCHAIN_NAME=arm-linux-androideabi-4.9 \
             -DANDROID_NATIVE_API_LEVEL="$ANDROID_API" \
