@@ -2417,7 +2417,7 @@ static dispatch_queue_t _completionQueue;
 
 + (void) fetchUserHasSetPasswordWithCompletion:(void(^)(bool passwordSet))handler
 {
-    NSString* urlString = [[[RobloxInfo getApiBaseUrl] stringByReplacingOccurrencesOfString:@"http://" withString:@"https://"] stringByAppendingString:@"/social/has-user-set-password"];
+    NSString* urlString = [[RobloxInfo getApiBaseUrl] stringByAppendingString:@"/social/has-user-set-password"];
     [self hitEndpoint:urlString
          isGetRequest:YES
         handleSuccess:^(AFHTTPRequestOperation *operation, id responseObject)   {

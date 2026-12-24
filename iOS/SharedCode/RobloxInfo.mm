@@ -396,19 +396,151 @@ static NSString* userAgentString = nil;
     return [[[NSBundle mainBundle] infoDictionary] objectForKey:@"UIMainStoryboardFile"];
 }
 
++(NSURL*) parsedBaseUrl
+{
+    NSString* url = [self getBaseUrl];
+    if (url.length == 0)
+        return nil;
+    return [NSURL URLWithString:url];
+}
+
++(BOOL) hostLooksLikeIpAddress:(NSString*)host
+{
+    if (host.length == 0)
+        return NO;
+
+    NSArray* labels = [host componentsSeparatedByString:@"."];
+    if (labels.count == 4)
+    {
+        for (NSString* label in labels)
+        {
+            if (label.length == 0)
+                return NO;
+            NSCharacterSet* nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+            if ([label rangeOfCharacterFromSet:nonDigits].location != NSNotFound)
+                return NO;
+        }
+        return YES;
+    }
+
+    return [host rangeOfString:@":"].location != NSNotFound;
+}
+
++(NSString*) hostByReplacingServicePrefix:(NSString*)host withPrefix:(NSString*)prefix
+{
+    if (host.length == 0)
+        return host;
+
+    if ([self hostLooksLikeIpAddress:host])
+        return host;
+
+    NSArray* labels = [host componentsSeparatedByString:@"."];
+    if (labels.count < 2)
+        return host;
+
+    NSString* first = labels[0];
+    BOOL knownService = [first isEqualToString:@"www"] || [first isEqualToString:@"m"] || [first isEqualToString:@"api"] || [first isEqualToString:@"web"];
+    // Personal test hosts such as akshay.sitetest3.robloxlabs.com still map to api./www.
+    if (knownService || labels.count >= 3)
+    {
+        NSMutableArray* rewritten = [labels mutableCopy];
+        rewritten[0] = prefix;
+        return [rewritten componentsJoinedByString:@"."];
+    }
+
+    return [NSString stringWithFormat:@"%@.%@", prefix, host];
+}
+
++(BOOL) ipv4HostIsPrivateOrLocal:(NSString*)host
+{
+    NSArray* labels = [host componentsSeparatedByString:@"."];
+    if (labels.count != 4)
+        return NO;
+
+    NSInteger octets[4] = {0, 0, 0, 0};
+    for (NSUInteger i = 0; i < 4; i++)
+    {
+        octets[i] = [labels[i] integerValue];
+        if (octets[i] < 0 || octets[i] > 255)
+            return NO;
+    }
+
+    if (octets[0] == 10 || octets[0] == 127)
+        return YES;
+    if (octets[0] == 192 && octets[1] == 168)
+        return YES;
+    if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+        return YES;
+    if (octets[0] == 169 && octets[1] == 254)
+        return YES;
+    return NO;
+}
+
++(BOOL) allowsInsecureHttpForCurrentHost
+{
+    NSNumber* allowHttpLogin = [self getPlistNumberFromKey:@"RbxAllowHttpLogin"];
+    if (allowHttpLogin != nil && [allowHttpLogin boolValue])
+        return YES;
+
+    id rawFlag = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"RbxAllowHttpLogin"];
+    if ([rawFlag isKindOfClass:[NSNumber class]] && [rawFlag boolValue])
+        return YES;
+    if ([rawFlag isKindOfClass:[NSString class]] && [(NSString*)rawFlag boolValue])
+        return YES;
+
+    NSString* host = [self parsedBaseUrl].host.lowercaseString;
+    if (host.length == 0)
+        return NO;
+    if ([host isEqualToString:@"localhost"] || [host hasSuffix:@".local"] || [host hasSuffix:@".lan"])
+        return YES;
+    if ([self ipv4HostIsPrivateOrLocal:host])
+        return YES;
+    return NO;
+}
+
++(NSString*) urlByEnforcingCredentialTransport:(NSString*)url
+{
+    if (url.length == 0)
+        return url;
+
+    NSURL* parsed = [NSURL URLWithString:url];
+    if (parsed == nil)
+        return url;
+
+    if ([[parsed.scheme lowercaseString] isEqualToString:@"http"] && ![self allowsInsecureHttpForCurrentHost])
+    {
+        NSString* upgraded = [url stringByReplacingOccurrencesOfString:@"http://" withString:@"https://" options:NSCaseInsensitiveSearch range:NSMakeRange(0, url.length)];
+        return upgraded;
+    }
+
+    return url;
+}
+
++(NSString*) urlWithScheme:(NSString*)scheme host:(NSString*)host port:(NSNumber*)port trailingSlash:(BOOL)trailingSlash
+{
+    if (host.length == 0)
+        return @"";
+
+    NSString* authority = host;
+    if (port != nil)
+        authority = [NSString stringWithFormat:@"%@:%@", host, port];
+
+    if (trailingSlash)
+        return [NSString stringWithFormat:@"%@://%@/", scheme.length ? scheme : @"http", authority];
+
+    return [NSString stringWithFormat:@"%@://%@", scheme.length ? scheme : @"http", authority];
+}
+
 +(NSString*) getSecureBaseUrl
 {
     if (secureBaseUrl == nil)
     {
-        NSString* url = [self getWWWBaseUrl];
-        if (![url isEqualToString:@""])
-        {
-            NSRange separator = [url rangeOfString:@":"];
-            
-            NSString *Right = [url substringWithRange:NSMakeRange(separator.location , url.length - separator.location - 1)];
-            url = [NSString stringWithFormat:@"https%@", Right];
-            secureBaseUrl = url;
-        }
+        // Callers append paths that already start with '/', so drop the trailing slash.
+        // HTTP is kept only for LAN/self-host builds; public hosts stay on HTTPS.
+        NSString* www = [self urlByEnforcingCredentialTransport:[self getWWWBaseUrl]];
+        if ([www hasSuffix:@"/"])
+            www = [www substringToIndex:www.length - 1];
+        secureBaseUrl = www;
     }
     return secureBaseUrl;
 }
@@ -417,15 +549,18 @@ static NSString* userAgentString = nil;
 {
     if (apiBaseUrl == nil)
     {
-        NSString* url = getBaseUrl();
-        
-        if(![url isEqualToString:@""])
+        NSString* configuredApi = [self getPlistStringFromKey:@"RbxApiBaseUrl"];
+        if (configuredApi.length > 0)
         {
-            NSRange separator = [url rangeOfString:@"."];
-            
-            NSString *Right = [url substringWithRange:NSMakeRange(separator.location , url.length - separator.location - 1)];
-            url = [NSString stringWithFormat:@"https://api%@", Right];
-            apiBaseUrl = url;
+            if ([configuredApi hasSuffix:@"/"])
+                configuredApi = [configuredApi substringToIndex:configuredApi.length - 1];
+            apiBaseUrl = [self urlByEnforcingCredentialTransport:configuredApi];
+        }
+        else
+        {
+            NSURL* parsed = [self parsedBaseUrl];
+            NSString* host = [self hostByReplacingServicePrefix:parsed.host withPrefix:@"api"];
+            apiBaseUrl = [self urlByEnforcingCredentialTransport:[self urlWithScheme:parsed.scheme host:host port:parsed.port trailingSlash:NO]];
         }
     }
     return apiBaseUrl;
@@ -435,37 +570,28 @@ static NSString* userAgentString = nil;
 {
     if (domainString == nil)
     {
-        NSString* url = getBaseUrl();
-        
-        if(![url isEqualToString:@""])
+        NSURL* parsed = [self parsedBaseUrl];
+        NSString* host = parsed.host;
+        NSArray* labels = [host componentsSeparatedByString:@"."];
+        if (labels.count >= 2)
         {
-            url = [url stringByReplacingOccurrencesOfString:@"http://" withString:@""];
-            NSRange separator = [url rangeOfString:@"."];
-            
-            url = [url substringWithRange:NSMakeRange(separator.location , url.length - separator.location - 1)];
-
-            url = [url stringByReplacingOccurrencesOfString:@"/" withString:@""];
-
-            domainString = url;
+            domainString = [NSString stringWithFormat:@".%@.%@", labels[labels.count - 2], labels[labels.count - 1]];
+        }
+        else
+        {
+            domainString = host ?: @"";
         }
     }
     return domainString;
-    
 }
 
 +(NSString*) getWWWBaseUrl
 {
     if (wwwBaseUrl == nil)
     {
-        NSString* url = getBaseUrl();
-        
-        NSRange separator = [url rangeOfString:@"."];
-        //keep the '/' at the end, do not truncate last character
-        NSString* right = [url substringWithRange:NSMakeRange(separator.location, url.length - separator.location)];
-        
-        url = [NSString stringWithFormat:@"http://www%@", right];
-        
-        wwwBaseUrl = url;
+        NSURL* parsed = [self parsedBaseUrl];
+        NSString* host = [self hostByReplacingServicePrefix:parsed.host withPrefix:@"www"];
+        wwwBaseUrl = [self urlWithScheme:parsed.scheme host:host port:parsed.port trailingSlash:YES];
     }
     
     return wwwBaseUrl;
@@ -504,10 +630,23 @@ static NSString* userAgentString = nil;
     if (environmentLongName == nil || environmentShortName == nil)
     {
         //parse out the environment name from the baseURL
+        // Keep the original parse: take the label after the service prefix.
+        // m.sitetest2.robloxlabs.com -> sitetest2, www.roblox.com -> roblox.
         NSString* url = [self getBaseUrl];
-        NSString* right = [url substringFromIndex:[url rangeOfString:@"."].location + 1];
-        NSString* environment = [right substringToIndex:[right rangeOfString:@"."].location];
-        if (environment)
+        NSRange firstDot = [url rangeOfString:@"."];
+        NSString* environment = nil;
+        if (firstDot.location != NSNotFound)
+        {
+            NSString* right = [url substringFromIndex:firstDot.location + 1];
+            NSRange secondDot = [right rangeOfString:@"."];
+            environment = secondDot.location != NSNotFound ? [right substringToIndex:secondDot.location] : right;
+            environment = [environment stringByReplacingOccurrencesOfString:@"/" withString:@""];
+        }
+        else
+        {
+            environment = [self parsedBaseUrl].host;
+        }
+        if (environment.length > 0)
         {
             environmentLongName = environment;
 

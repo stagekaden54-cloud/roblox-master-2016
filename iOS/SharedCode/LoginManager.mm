@@ -1279,7 +1279,7 @@ DYNAMIC_FASTFLAGVARIABLE(EnableLoginLogoutSignupWithApi, false);
         
         //Format a string for web arguments
         NSString* urlString = [NSString stringWithFormat:@"%@/social/postlogin?loginProvider=%@&loginProviderUID=%@&signatureTimestamp=%@&provider=%@&UID=%@&UIDSignature=%@%@",
-                               [[RobloxInfo getApiBaseUrl] stringByReplacingOccurrencesOfString:@"http://" withString:@"https://"],
+                               [RobloxInfo getApiBaseUrl],
                                [[UserInfo CurrentPlayer] GigyaLoginProvider],
                                [[UserInfo CurrentPlayer] GigyaLoginProviderUID],
                                [[UserInfo CurrentPlayer] GigyaSignatureTimestamp],
@@ -1488,7 +1488,7 @@ DYNAMIC_FASTFLAGVARIABLE(EnableLoginLogoutSignupWithApi, false);
     
     //Format a string for web arguments
     NSString* urlString = [NSString stringWithFormat:@"%@/social/signup?username=%@&gigyaUID=%@&birthday=%@&gender=%@%@",
-                           [[RobloxInfo getApiBaseUrl] stringByReplacingOccurrencesOfString:@"http://" withString:@"https://"],
+                           [RobloxInfo getApiBaseUrl],
                            username ? username : @"null",
                            gigyaUID ? gigyaUID : @"null",
                            birthdayString ? birthdayString : @"null",
@@ -1621,7 +1621,7 @@ DYNAMIC_FASTFLAGVARIABLE(EnableLoginLogoutSignupWithApi, false);
     /// 1ST) HIT SOCIAL GET UIDSIGNATURE AND TIMESTAMP
     ///////////////////////////////////////////////////////////////////////////////////////////////////
     NSDate* startTime1 = [NSDate date];
-    NSString* urlString = [[[RobloxInfo getApiBaseUrl] stringByReplacingOccurrencesOfString:@"http://" withString:@"https://"] stringByAppendingString:@"/social/get-uidsignature-timestamp"];
+    NSString* urlString = [[RobloxInfo getApiBaseUrl] stringByAppendingString:@"/social/get-uidsignature-timestamp"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
     [request setHTTPMethod:@"GET"];
     [RobloxInfo setDefaultHTTPHeadersForRequest:request];

@@ -139,7 +139,6 @@ NSString* convertToFriendlyString(NSNumber* original);
     
     NSString* urlString;
     urlString = [[RobloxInfo getBaseUrl] stringByAppendingString:@"mobileapi/userinfo"];
-    urlString = [urlString stringByReplacingOccurrencesOfString:@"http:" withString:@"https:"];
     
     
     NSURL *url = [NSURL URLWithString: urlString];
