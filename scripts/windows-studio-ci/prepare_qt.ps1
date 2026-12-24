@@ -149,9 +149,9 @@ if (-not $jom) { throw "jom.exe was not found in the Qt jom archive" }
 New-Item -ItemType Directory -Force -Path $prefix | Out-Null
 $configureCmd = @"
 call "$vcvars"
-set CL=/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
+set CL=/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS /FS
 cd /d "$source"
-configure.exe -opensource -confirm-license -release -shared -platform win32-msvc2012 -prefix "$prefix" -opengl desktop -nomake examples -nomake tests -nomake demos -webkit -no-qt3support
+configure.exe -opensource -confirm-license -release -shared -platform win32-msvc2012 -prefix "$prefix" -opengl desktop -nomake examples -nomake tests -nomake demos -nomake tools -webkit -no-qt3support
 if errorlevel 1 exit /b 1
 "$($jom.FullName)"
 if errorlevel 1 exit /b 1
