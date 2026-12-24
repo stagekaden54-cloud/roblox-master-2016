@@ -139,12 +139,18 @@ jobs:
 
           $networkRoot = Join-Path $env:RUNNER_TEMP "legacy-network-deps"
           $opensslRoot = Join-Path $networkRoot "openssl1_0-win-build"
+          $zlibRoot = Join-Path $networkRoot "zlib-win-build"
           New-Item -ItemType Directory -Force -Path $networkRoot | Out-Null
 
           git clone --filter=blob:none --no-checkout https://github.com/kiyolee/openssl1_0-win-build.git $opensslRoot
           if ($LASTEXITCODE -ne 0) { throw "OpenSSL source clone failed" }
           git -C $opensslRoot checkout --detach dcd4ba976135542b74e65e96da45ff62693abdec
           if ($LASTEXITCODE -ne 0) { throw "OpenSSL pin checkout failed" }
+
+          git clone --filter=blob:none --no-checkout https://github.com/kiyolee/zlib-win-build.git $zlibRoot
+          if ($LASTEXITCODE -ne 0) { throw "zlib source clone failed" }
+          git -C $zlibRoot checkout --detach 92c8faa3abc5d6a7965271ba397e7decec485912
+          if ($LASTEXITCODE -ne 0) { throw "zlib pin checkout failed" }
 
           if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
             choco install nasm -y --no-progress
