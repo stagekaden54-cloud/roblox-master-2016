@@ -198,13 +198,16 @@ prepare_breakpad() {
   breakpad_rev="$(git -C "$src" rev-list -n 1 --before='2014-05-21 00:00:00' HEAD)"
   test -n "$breakpad_rev"
   git -C "$src" checkout --force "$breakpad_rev"
-  if [[ ! -d "$src/src/third_party/lss" ]]; then
+  # An uninitialized Breakpad submodule can leave an empty lss directory.
+  if [[ ! -f "$src/src/third_party/lss/linux_syscall_support.h" ]]; then
+    rm -rf "$src/src/third_party/lss"
     git clone https://chromium.googlesource.com/linux-syscall-support "$src/src/third_party/lss"
     local lss_rev
     lss_rev="$(git -C "$src/src/third_party/lss" rev-list -n 1 --before='2014-05-21 00:00:00' HEAD)"
     if [[ -n "$lss_rev" ]]; then
       git -C "$src/src/third_party/lss" checkout --force "$lss_rev"
     fi
+    test -f "$src/src/third_party/lss/linux_syscall_support.h"
   fi
 
   rm -rf "$src_dest"
