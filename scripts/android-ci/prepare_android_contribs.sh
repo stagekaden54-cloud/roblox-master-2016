@@ -175,6 +175,7 @@ prepare_libwww() {
 #define HAVE_MEMCPY 1
 #define HAVE_STRERROR 1
 #define HAVE_STRFTIME 1
+#define ERRNO_DONE 1
 EOF
   cp "$dest/Library/src/wwwconf.h" "$dest/wwwconf.h"
 }
