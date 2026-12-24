@@ -108,10 +108,10 @@ list(APPEND HEADERS include/g3d/WrapMode.h)
 # when checking deps, but that should be okay.
 file(GLOB SOURCES ijg/*.c;png/*.c;zip/*.c)
 # Don't build a few files that cause multiple definitions.
-list_filter(SOURCES ijg/jidctred.c)
-list_filter(SOURCES ijg/jdphuff.c)
-list_filter(SOURCES ijg/jmemansi.c)
-list_filter(SOURCES ijg/jcphuff.c)
+list_filter(SOURCES "ijg/[Jj]dctred\\.c")
+list_filter(SOURCES "ijg/[Jj]dphuff\\.c")
+list_filter(SOURCES "ijg/[Jj]memansi\\.c")
+list_filter(SOURCES "ijg/[Jj]cphuff\\.c")
 
 # g3dcpp sources
 list(APPEND SOURCES g3dcpp/AABox.cpp)

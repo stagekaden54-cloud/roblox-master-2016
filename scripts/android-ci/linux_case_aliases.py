@@ -10,6 +10,7 @@ import sys
 
 SKIP_DIRS = {".git", "build-android", "android-ndk-r10e"}
 SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".mm", ".m"}
+HEADER_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 
 
@@ -43,7 +44,14 @@ def iter_real_entries(root: str):
 def create_simple_aliases(root: str) -> int:
     created = 0
     for dirpath, dirnames, filenames in iter_real_entries(root):
-        for name in list(dirnames) + filenames:
+        for name in dirnames:
+            for alias in aliases_for(name):
+                if ensure_symlink(dirpath, name, alias):
+                    created += 1
+        for name in filenames:
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in HEADER_EXTS:
+                continue
             for alias in aliases_for(name):
                 if ensure_symlink(dirpath, name, alias):
                     created += 1
