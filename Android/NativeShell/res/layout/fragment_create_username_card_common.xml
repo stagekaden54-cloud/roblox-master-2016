@@ -11,7 +11,7 @@
         style="@style/Theme.Roblox.StandardFontLight"
         android:textColor="@color/RbxGray2"
         android:textSize="@dimen/textSizeCreateUsernameHeader"
-        android:text="You're almost done!"
+        android:text="You\'re almost done!"
         android:layout_gravity="center" />
     <LinearLayout
         android:layout_height="0dp"
