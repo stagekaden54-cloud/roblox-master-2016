@@ -8,7 +8,16 @@ import re
 import sys
 
 
-SKIP_DIRS = {".git", "build-android", "android-ndk-r10e"}
+SKIP_DIRS = {
+    ".git",
+    "build-android",
+    "android-ndk-r10e",
+    "res",
+    "assets",
+    "NativeShell",
+    "RobloxHybrid",
+    "google_play_services",
+}
 SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".mm", ".m"}
 HEADER_EXTS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
