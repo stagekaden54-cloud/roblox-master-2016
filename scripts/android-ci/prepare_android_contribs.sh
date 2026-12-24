@@ -182,10 +182,20 @@ prepare_breakpad() {
   local src="$WORKDIR/breakpad"
   if [[ ! -d "$src/.git" ]]; then
     rm -rf "$src"
-    git clone --depth 1 https://github.com/google/breakpad.git "$src"
+    git clone https://chromium.googlesource.com/breakpad/breakpad.git "$src"
   fi
+  # Current Breakpad requires C++20; NDK r10e GCC 4.9 cannot compile that.
+  local breakpad_rev
+  breakpad_rev="$(git -C "$src" rev-list -n 1 --before='2014-05-21 00:00:00' HEAD)"
+  test -n "$breakpad_rev"
+  git -C "$src" checkout --force "$breakpad_rev"
   if [[ ! -d "$src/src/third_party/lss" ]]; then
-    git clone --depth 1 https://chromium.googlesource.com/linux-syscall-support "$src/src/third_party/lss"
+    git clone https://chromium.googlesource.com/linux-syscall-support "$src/src/third_party/lss"
+    local lss_rev
+    lss_rev="$(git -C "$src/src/third_party/lss" rev-list -n 1 --before='2014-05-21 00:00:00' HEAD)"
+    if [[ -n "$lss_rev" ]]; then
+      git -C "$src/src/third_party/lss" checkout --force "$lss_rev"
+    fi
   fi
 
   rm -rf "$src_dest"
