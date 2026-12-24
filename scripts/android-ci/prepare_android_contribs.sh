@@ -22,7 +22,17 @@ if [[ ! -x "$TOOLCHAIN/bin/arm-linux-androideabi-gcc" ]]; then
   exit 1
 fi
 
-export PATH="$TOOLCHAIN/bin:$PATH"
+STANDALONE="$WORKDIR/android-toolchain"
+if [[ ! -x "$STANDALONE/bin/arm-linux-androideabi-g++" ]]; then
+  "$NDK/build/tools/make-standalone-toolchain.sh" \
+    --platform=android-15 \
+    --toolchain=arm-linux-androideabi-4.9 \
+    --system=linux-x86_64 \
+    --install-dir="$STANDALONE"
+fi
+
+GNUSTL="$NDK/sources/cxx-stl/gnu-libstdc++/4.9"
+export PATH="$STANDALONE/bin:$TOOLCHAIN/bin:$PATH"
 export CC=arm-linux-androideabi-gcc
 export CXX=arm-linux-androideabi-g++
 export AR=arm-linux-androideabi-ar
@@ -32,11 +42,15 @@ export ANDROID_NDK_ROOT="$NDK"
 export ANDROID_NDK="$NDK"
 export ANDROID_DEV="$SYSROOT/usr"
 export CFLAGS="--sysroot=$SYSROOT -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC"
-export CXXFLAGS="$CFLAGS"
+export CXXFLAGS="$CFLAGS -I$GNUSTL/include -I$GNUSTL/libs/armeabi-v7a/include -I$GNUSTL/include/backward"
 export LDFLAGS="--sysroot=$SYSROOT"
 
 if [[ ! -f "$ANDROID_DEV/include/stdlib.h" ]]; then
   echo "Android sysroot headers were not found at $ANDROID_DEV" >&2
+  exit 1
+fi
+if [[ ! -f "$GNUSTL/include/string" ]]; then
+  echo "GNU STL headers were not found at $GNUSTL/include" >&2
   exit 1
 fi
 
