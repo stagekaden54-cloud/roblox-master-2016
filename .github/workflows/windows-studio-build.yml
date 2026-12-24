@@ -368,15 +368,17 @@ jobs:
             /p:PostBuildEventUseInBuild=false `
             /fl /flp:LogFile=$msbuildLog`;Verbosity=normal`;Encoding=UTF-8
 
+          Copy-Item $msbuildLog (Join-Path $env:GITHUB_WORKSPACE "build-logs/windows-studio-msbuild.log") -Force -ErrorAction SilentlyContinue
+
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "===== MSBuild log (last 200 lines) ====="
+            Write-Host "===== MSBuild errors ====="
             if (Test-Path $msbuildLog) {
+              Select-String -Path $msbuildLog -Pattern "error |fatal error" | ForEach-Object { Write-Host $_.Line }
+              Write-Host "===== MSBuild log (last 200 lines) ====="
               Get-Content $msbuildLog -Tail 200 | ForEach-Object { Write-Host $_ }
             }
             throw "Windows Studio compile/link failed with exit code $LASTEXITCODE"
           }
-
-          Copy-Item $msbuildLog (Join-Path $env:GITHUB_WORKSPACE "build-logs/windows-studio-msbuild.log") -Force -ErrorAction SilentlyContinue
 
           $exe = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter "RobloxStudioBeta.exe" -Recurse -File | Select-Object -First 1
           if (-not $exe) { throw "MSBuild succeeded but RobloxStudioBeta.exe was not found" }
