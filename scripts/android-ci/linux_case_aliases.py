@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Create case-variant symlinks so Windows-era includes resolve on Linux."""
+"""Create include-case symlinks so Windows-era includes resolve on Linux."""
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 
 
 SKIP_DIRS = {".git", "build-android", "android-ndk-r10e"}
+SOURCE_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".mm", ".m"}
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 
 
 def aliases_for(name: str) -> set[str]:
@@ -19,31 +22,96 @@ def aliases_for(name: str) -> set[str]:
     return variants
 
 
-def ensure_alias(directory: str, source: str, alias: str) -> None:
+def ensure_symlink(directory: str, source: str, alias: str) -> bool:
     dest = os.path.join(directory, alias)
-    if os.path.lexists(dest):
-        return
+    if alias == source or os.path.lexists(dest):
+        return False
     os.symlink(source, dest)
+    return True
 
 
-def walk(root: str) -> int:
-    created = 0
+def iter_real_entries(root: str):
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = [name for name in dirnames if name not in SKIP_DIRS and not os.path.islink(os.path.join(dirpath, name))]
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if name not in SKIP_DIRS and not os.path.islink(os.path.join(dirpath, name))
+        ]
+        yield dirpath, dirnames, filenames
+
+
+def create_simple_aliases(root: str) -> int:
+    created = 0
+    for dirpath, dirnames, filenames in iter_real_entries(root):
         for name in list(dirnames) + filenames:
             for alias in aliases_for(name):
-                dest = os.path.join(dirpath, alias)
-                if os.path.lexists(dest):
-                    continue
-                os.symlink(name, dest)
+                if ensure_symlink(dirpath, name, alias):
+                    created += 1
+    return created
+
+
+def index_suffixes(root: str) -> dict[str, str]:
+    index: dict[str, str] = {}
+    for dirpath, dirnames, filenames in iter_real_entries(root):
+        for name in list(dirnames) + filenames:
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, root).replace("\\", "/")
+            parts = rel.split("/")
+            for i in range(len(parts)):
+                suffix = "/".join(parts[i:]).lower()
+                index.setdefault(suffix, full)
+    return index
+
+
+def ensure_include_path(actual_path: str, requested: str) -> int:
+    created = 0
+    actual_parts = actual_path.replace("\\", "/").split("/")
+    requested_parts = requested.replace("\\", "/").split("/")
+    if len(requested_parts) > len(actual_parts):
+        return 0
+    start = len(actual_parts) - len(requested_parts)
+    current = "/".join(actual_parts[:start]) or "/"
+    for actual_part, requested_part in zip(actual_parts[start:], requested_parts):
+        if actual_part != requested_part:
+            if ensure_symlink(current, actual_part, requested_part):
                 created += 1
+        current = os.path.join(current, requested_part if os.path.lexists(os.path.join(current, requested_part)) else actual_part)
+    return created
+
+
+def create_include_aliases(root: str) -> int:
+    index = index_suffixes(root)
+    created = 0
+    for dirpath, _, filenames in iter_real_entries(root):
+        for name in filenames:
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in SOURCE_EXTS:
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+                    lines = handle.readlines()
+            except OSError:
+                continue
+            for line in lines:
+                match = INCLUDE_RE.match(line)
+                if not match:
+                    continue
+                requested = match.group(1).replace("\\", "/")
+                if requested.startswith("/") or ".." in requested.split("/"):
+                    continue
+                actual = index.get(requested.lower())
+                if not actual:
+                    continue
+                created += ensure_include_path(actual, requested)
     return created
 
 
 def main() -> int:
     root = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
-    created = walk(root)
-    print(f"Created {created} case-alias symlinks under {root}")
+    simple = create_simple_aliases(root)
+    precise = create_include_aliases(root)
+    print(f"Created {simple} simple and {precise} include-driven case aliases under {root}")
     return 0
 
 
