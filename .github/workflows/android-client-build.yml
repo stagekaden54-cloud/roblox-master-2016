@@ -98,6 +98,10 @@ jobs:
           chmod +x scripts/android-ci/prepare_android_contribs.sh
           scripts/android-ci/prepare_android_contribs.sh "$CONTRIB" | tee android-contribs.log
 
+      - name: Create Linux case-alias include symlinks
+        run: |
+          python3 scripts/android-ci/linux_case_aliases.py "$GITHUB_WORKSPACE"
+
       - name: Configure and build libroblox.so
         run: |
           set -euo pipefail
