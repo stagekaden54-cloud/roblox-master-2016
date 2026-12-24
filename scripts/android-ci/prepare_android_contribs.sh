@@ -170,9 +170,11 @@ prepare_libwww() {
 #define HAVE_NETINET_TCP_H 1
 #define HAVE_ARPA_INET_H 1
 #define HAVE_MEMORY_H 1
+#define TIME_WITH_SYS_TIME 1
 #define HAVE_STRCHR 1
 #define HAVE_MEMCPY 1
 #define HAVE_STRERROR 1
+#define HAVE_STRFTIME 1
 EOF
   cp "$dest/Library/src/wwwconf.h" "$dest/wwwconf.h"
 }
