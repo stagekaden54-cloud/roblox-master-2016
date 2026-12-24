@@ -121,6 +121,10 @@ Update-QtSourceFile "src\3rdparty\webkit\Source\JavaScriptCore\wtf\MathExtras.h"
   "#if COMPILER(MSVC)`n// The 64bit version of abs()" `
   "#if COMPILER(MSVC) && _MSC_VER < 1800`n// The 64bit version of abs()"
 
+Update-QtSourceFile "src\3rdparty\clucene\src\CLucene\StdHeader.h" `
+  "#if !defined(LUCENE_DISABLE_HASHING) && defined(_CL_HAVE_HASH_MAP) && defined(_CL_HAVE_HASH_SET)`n	//hashing is all or nothing!`n	#include <hash_map>" `
+  "#if !defined(LUCENE_DISABLE_HASHING) && defined(_CL_HAVE_HASH_MAP) && defined(_CL_HAVE_HASH_SET)`n	//hashing is all or nothing!`n	#if defined(_MSC_VER) && (_MSC_VER >= 1900)`n	#define _SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS`n	#endif`n	#include <hash_map>"
+
 Write-Host "Applied Qt 4.8.5 MSVC compatibility patches"
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -145,6 +149,7 @@ if (-not $jom) { throw "jom.exe was not found in the Qt jom archive" }
 New-Item -ItemType Directory -Force -Path $prefix | Out-Null
 $configureCmd = @"
 call "$vcvars"
+set CL=/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
 cd /d "$source"
 configure.exe -opensource -confirm-license -release -shared -platform win32-msvc2012 -prefix "$prefix" -opengl desktop -nomake examples -nomake tests -nomake demos -webkit -no-qt3support
 if errorlevel 1 exit /b 1
