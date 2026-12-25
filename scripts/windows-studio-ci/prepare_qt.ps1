@@ -165,10 +165,34 @@ if ($LASTEXITCODE -ne 0) {
   throw "Qt 4.8.5 configure/build/install failed with exit code $LASTEXITCODE"
 }
 
-foreach ($required in @($moc, $coreLib, $guiLib, $webkitLib, (Join-Path $prefix "bin\uic.exe"), (Join-Path $prefix "bin\rcc.exe"), (Join-Path $prefix "lib\QtNetwork4.lib"), (Join-Path $prefix "lib\QtXml4.lib"), (Join-Path $prefix "lib\qtmain.lib"))) {
+foreach ($required in @(
+    $moc,
+    $coreLib,
+    $guiLib,
+    $webkitLib,
+    (Join-Path $prefix "bin\uic.exe"),
+    (Join-Path $prefix "bin\rcc.exe"),
+    (Join-Path $prefix "lib\QtNetwork4.lib"),
+    (Join-Path $prefix "lib\QtXml4.lib"),
+    (Join-Path $prefix "lib\qtmain.lib"),
+    (Join-Path $prefix "bin\QtCore4.dll"),
+    (Join-Path $prefix "bin\QtGui4.dll"),
+    (Join-Path $prefix "bin\QtNetwork4.dll"),
+    (Join-Path $prefix "bin\QtXml4.dll"),
+    (Join-Path $prefix "bin\QtWebKit4.dll"),
+    (Join-Path $prefix "plugins\imageformats\qgif4.dll"),
+    (Join-Path $prefix "plugins\imageformats\qjpeg4.dll")
+  )) {
   if (-not (Test-Path $required)) {
     throw "Qt 4.8.5 install is missing $required"
   }
+}
+$phononDll = @(
+  (Join-Path $prefix "bin\phonon4.dll"),
+  (Join-Path $prefix "lib\phonon4.dll")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $phononDll) {
+  throw "Qt 4.8.5 install is missing phonon4.dll"
 }
 
 $qtAlias = Join-Path $contrib "qt"

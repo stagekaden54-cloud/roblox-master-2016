@@ -319,6 +319,14 @@ jobs:
           if (-not (Test-Path (Join-Path $libSrc "d3dx9.lib"))) { throw "d3dx9.lib missing from Microsoft.DXSDK.D3DX" }
           Copy-Item (Join-Path $includeSrc "*") $sdkInclude -Recurse -Force
           Copy-Item (Join-Path $libSrc "d3dx9.lib") (Join-Path $sdkLib "d3dx9.lib") -Force
+          $d3dxDll = Get-ChildItem -Path $extract -Filter "D3DX9_43.dll" -Recurse -File | Where-Object { $_.FullName -match '[\\/]x86[\\/]' } | Select-Object -First 1
+          if (-not $d3dxDll) {
+            $d3dxDll = Get-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "Rendering\ShaderCompiler\D3DX9_43.dll") -ErrorAction SilentlyContinue
+          }
+          if (-not $d3dxDll) { throw "D3DX9_43.dll was not found for the Studio runtime payload" }
+          $sdkBin = Join-Path $contrib "SDK\Bin"
+          New-Item -ItemType Directory -Force -Path $sdkBin | Out-Null
+          Copy-Item $d3dxDll.FullName (Join-Path $sdkBin "D3DX9_43.dll") -Force
 
       - name: Build Qt 4.8.5
         shell: pwsh
@@ -384,16 +392,114 @@ jobs:
           if (-not $exe) { throw "MSBuild succeeded but RobloxStudioBeta.exe was not found" }
 
           $artifactDir = Join-Path $env:RUNNER_TEMP "windows-studio-artifacts"
+          if (Test-Path $artifactDir) { Remove-Item $artifactDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          Copy-Item $exe.FullName (Join-Path $artifactDir "RobloxStudioBeta.exe") -Force
-          foreach ($dllName in @("QtCore4.dll", "QtGui4.dll", "QtNetwork4.dll", "QtXml4.dll", "QtWebKit4.dll")) {
-            $dll = Join-Path $qtRoot "bin\$dllName"
-            if (Test-Path $dll) { Copy-Item $dll $artifactDir -Force }
+
+          function Copy-RequiredFile([string]$source, [string]$destination) {
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+              throw "Studio runtime payload is missing $source"
+            }
+            $destinationDir = Split-Path -Parent $destination
+            if (-not [string]::IsNullOrWhiteSpace($destinationDir)) {
+              New-Item -ItemType Directory -Force -Path $destinationDir | Out-Null
+            }
+            Copy-Item -LiteralPath $source -Destination $destination -Force
           }
-          $ribbon = Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\roblox_build\qtnribbon3.dll"
-          if (Test-Path $ribbon) { Copy-Item $ribbon $artifactDir -Force }
+
+          Copy-RequiredFile $exe.FullName (Join-Path $artifactDir "RobloxStudioBeta.exe")
+
+          Get-ChildItem -Path (Join-Path $qtRoot "bin") -Filter "*4.dll" -File |
+            Where-Object { $_.Name -notmatch 'd4\.dll$' } |
+            ForEach-Object { Copy-RequiredFile $_.FullName (Join-Path $artifactDir $_.Name) }
+          $phononDll = @(
+            (Join-Path $qtRoot "bin\phonon4.dll"),
+            (Join-Path $qtRoot "lib\phonon4.dll")
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $phononDll) { throw "Qt 4.8.5 install is missing phonon4.dll" }
+          Copy-RequiredFile $phononDll (Join-Path $artifactDir "phonon4.dll")
+
+          $imagePluginDir = Join-Path $artifactDir "imageformats\imageformats"
+          foreach ($pluginName in @("qgif4.dll", "qjpeg4.dll")) {
+            Copy-RequiredFile (Join-Path $qtRoot "plugins\imageformats\$pluginName") (Join-Path $imagePluginDir $pluginName)
+          }
+
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\roblox_build\qtnribbon3.dll") (Join-Path $artifactDir "qtnribbon3.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "CSG\sgCore\sgCore.dll") (Join-Path $artifactDir "sgCore.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "fmod\win32\fmod.dll") (Join-Path $artifactDir "fmod.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "SDL2\Win\2.0.4\SDL2.dll") (Join-Path $artifactDir "SDL2.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "Rendering\ShaderCompiler\d3dcompiler_47.dll") (Join-Path $artifactDir "d3dcompiler_47.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "Rendering\OpenVR\bin\win32\openvr_api.dll") (Join-Path $artifactDir "openvr_api.dll")
+          Copy-RequiredFile (Join-Path $contrib "SDK\Bin\D3DX9_43.dll") (Join-Path $artifactDir "D3DX9_43.dll")
+
+          foreach ($runtimeDll in @("vcruntime140.dll", "msvcp140.dll", "msvcp140_1.dll")) {
+            $runtimeSource = Join-Path $env:WINDIR "SysWOW64\$runtimeDll"
+            if (Test-Path -LiteralPath $runtimeSource -PathType Leaf) {
+              Copy-Item -LiteralPath $runtimeSource -Destination (Join-Path $artifactDir $runtimeDll) -Force
+            }
+          }
+          foreach ($requiredRuntime in @("vcruntime140.dll", "msvcp140.dll")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $artifactDir $requiredRuntime) -PathType Leaf)) {
+              throw "Studio runtime payload is missing $requiredRuntime"
+            }
+          }
+
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "ClientBase\ReflectionMetadata.xml") (Join-Path $artifactDir "ReflectionMetadata.xml")
+          $copyrights = Join-Path $env:GITHUB_WORKSPACE "RobloxStudio\copyrights.txt"
+          if (Test-Path -LiteralPath $copyrights -PathType Leaf) {
+            Copy-Item -LiteralPath $copyrights -Destination (Join-Path $artifactDir "copyrights.txt") -Force
+          }
+
+          $appSettingsSource = Join-Path $env:GITHUB_WORKSPACE "RobloxStudio\AppSettings.xml"
+          if (-not (Test-Path -LiteralPath $appSettingsSource -PathType Leaf)) {
+            throw "Studio runtime payload is missing $appSettingsSource"
+          }
+          $appSettingsText = Get-Content -LiteralPath $appSettingsSource -Raw
+          $appSettingsText = $appSettingsText -replace '<ContentFolder>[^<]*</ContentFolder>', '<ContentFolder>content</ContentFolder>'
+          Set-Content -LiteralPath (Join-Path $artifactDir "AppSettings.xml") -Value $appSettingsText -Encoding utf8
+
+          $contentSource = Join-Path $env:GITHUB_WORKSPACE "content"
+          $shadersSource = Join-Path $env:GITHUB_WORKSPACE "shaders"
+          $pluginsSource = Join-Path $env:GITHUB_WORKSPACE "BuiltInPlugins"
+          foreach ($requiredDir in @($contentSource, $shadersSource, $pluginsSource)) {
+            if (-not (Test-Path -LiteralPath $requiredDir -PathType Container)) {
+              throw "Studio runtime payload is missing $requiredDir"
+            }
+          }
+          Copy-Item -LiteralPath $contentSource -Destination (Join-Path $artifactDir "content") -Recurse -Force
+          Copy-Item -LiteralPath $shadersSource -Destination (Join-Path $artifactDir "shaders") -Recurse -Force
+          Copy-Item -LiteralPath $pluginsSource -Destination (Join-Path $artifactDir "BuiltInPlugins") -Recurse -Force
+
+          foreach ($requiredPayload in @(
+              "RobloxStudioBeta.exe",
+              "QtCore4.dll",
+              "QtGui4.dll",
+              "QtNetwork4.dll",
+              "QtXml4.dll",
+              "QtWebKit4.dll",
+              "phonon4.dll",
+              "qtnribbon3.dll",
+              "sgCore.dll",
+              "fmod.dll",
+              "SDL2.dll",
+              "D3DX9_43.dll",
+              "AppSettings.xml",
+              "ReflectionMetadata.xml",
+              "imageformats\imageformats\qgif4.dll",
+              "imageformats\imageformats\qjpeg4.dll",
+              "content",
+              "shaders\shaders_d3d9.pack",
+              "BuiltInPlugins"
+            )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $artifactDir $requiredPayload))) {
+              throw "Studio runtime payload is missing $requiredPayload"
+            }
+          }
+
           $size = (Get-Item (Join-Path $artifactDir "RobloxStudioBeta.exe")).Length
+          $payloadFiles = @(Get-ChildItem -Path $artifactDir -Recurse -File)
           "Built: RobloxStudioBeta.exe ($size bytes) from $($exe.FullName)" | Tee-Object build-logs/output.txt
+          "Runtime payload: $($payloadFiles.Count) files" | Tee-Object -Append build-logs/output.txt
+          $payloadFiles | ForEach-Object { $_.FullName.Substring($artifactDir.Length + 1) } | Tee-Object -Append build-logs/runtime-payload.txt
 
       - name: Upload Studio build artifacts
         uses: actions/upload-artifact@v4
