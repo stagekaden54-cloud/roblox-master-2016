@@ -160,7 +160,7 @@ public:
 		return m_EditGame.m_Game ? m_EditGame.m_Game->getDataModel() : shared_ptr<RBX::DataModel>();
 	}
 
-	bool isPlaySolo() { return (m_PlayGame.m_Game && m_PlayGame.m_Game->getDataModel()); }
+	bool isPlaySolo() { return (m_PlayGame.m_Game.get() != NULL && m_PlayGame.m_Game->getDataModel().get() != NULL); }
 	
 	bool isModified();
     bool isSimulating();

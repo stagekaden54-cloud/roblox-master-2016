@@ -826,7 +826,7 @@ bool UniverseSettings::isLoadedAndParsed() const
 
 bool UniverseSettings::hasRootPlace()
 {
-	return properties.get<int>("RootPlace");
+	return properties.get<int>("RootPlace").is_initialized();
 }
 
 int UniverseSettings::rootPlaceId()

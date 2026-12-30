@@ -1,0 +1,513 @@
+name: studWorks Windows Studio build
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'cursor/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studworks-windows-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ReleaseStudio | Win32 RobloxStudioBeta.exe
+    runs-on: windows-2022
+    timeout-minutes: 300
+    env:
+      BUILD_CONFIGURATION: ReleaseStudio
+      BUILD_PLATFORM: Win32
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Locate Visual Studio MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install Microsoft Visual C++ 2012 Update 4 x86 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "vcredist_2012_x86.exe"
+          $uri = "https://download.microsoft.com/download/1/6/B/16B06F60-3B20-4FF2-B699-5E9B7962F9AE/VSU_4/vcredist_x86.exe"
+          Invoke-WebRequest -Uri $uri -OutFile $installer
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "Visual C++ 2012 x86 redistributable signature is not valid or is not signed by Microsoft."
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList @("/install", "/quiet", "/norestart") -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Visual C++ 2012 x86 runtime installation failed with exit code $($process.ExitCode)."
+          }
+          foreach ($dll in @("MSVCP110.dll", "MSVCR110.dll")) {
+            $path = Join-Path $env:WINDIR "SysWOW64\$dll"
+            if (-not (Test-Path $path)) { throw "VC++ 2012 x86 runtime DLL was not installed: $path" }
+          }
+
+      - name: Record environment
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+          "Product: studWorks Windows Studio" | Tee-Object build-logs/environment.txt
+          "Runner: windows-2022" | Tee-Object -Append build-logs/environment.txt
+          "Commit: $env:GITHUB_SHA" | Tee-Object -Append build-logs/environment.txt
+          "Config: $env:BUILD_CONFIGURATION | $env:BUILD_PLATFORM" | Tee-Object -Append build-logs/environment.txt
+          (Get-Command msbuild).Source | Tee-Object -Append build-logs/environment.txt
+          msbuild -version -nologo | Tee-Object -Append build-logs/environment.txt
+          perl -v | Tee-Object -Append build-logs/environment.txt
+
+      - name: Restore Boost 1.56 and zlib layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = Join-Path $env:RUNNER_TEMP "legacy-contrib"
+          New-Item -ItemType Directory -Force -Path $contrib | Out-Null
+          "CONTRIB_PATH=$contrib" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          $boostZip = Join-Path $env:RUNNER_TEMP "boost_1_56_0.zip"
+          Invoke-WebRequest -Uri "https://archives.boost.io/release/1.56.0/source/boost_1_56_0.zip" -OutFile $boostZip
+          $expected = "be168dd499a4929bb9e4ce8b3fc9d6d08a9d1ac2da9f51e70d1945f4acb23041"
+          $actual = (Get-FileHash -Path $boostZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Boost archive SHA256 mismatch: $actual" }
+
+          $boostExtract = Join-Path $env:RUNNER_TEMP "boost-extract"
+          Expand-Archive -Path $boostZip -DestinationPath $boostExtract -Force
+          $boostTarget = Join-Path $contrib "boost_1_56_0"
+          Move-Item (Join-Path $boostExtract "boost_1_56_0") $boostTarget
+
+          $boostUserConfig = Join-Path $boostTarget "boost\config\user.hpp"
+          $boostUserText = "#pragma once`n#define ROBLOX_BOOST_CONFIGS`n#define BOOST_ALL_NO_LIB`n"
+          Set-Content -Path $boostUserConfig -Value $boostUserText -Encoding ascii
+
+          $boostFposConfig = Join-Path $boostTarget "boost\iostreams\detail\config\fpos.hpp"
+          $fposText = (Get-Content -Path $boostFposConfig -Raw) -replace "`r`n", "`n"
+          $oldFposCondition = '# if (defined(_YVALS) || defined(_CPPLIB_VER)) && !defined(__SGI_STL_PORT) && \' + "`n" + '     !defined(_STLPORT_VERSION) && !defined(__QNX__)' + "`n"
+          $newFposCondition = '# if (defined(_YVALS) || defined(_CPPLIB_VER)) && !defined(__SGI_STL_PORT) && \' + "`n" + '     !defined(_STLPORT_VERSION) && !defined(__QNX__) && \' + "`n" + '     !(defined(BOOST_MSVC) && _MSVC_STL_VERSION >= 141)' + "`n"
+          if (-not $fposText.Contains($oldFposCondition)) {
+            throw "Boost 1.56 fpos configuration did not match expected upstream patch context."
+          }
+          Set-Content -Path $boostFposConfig -Value ($fposText.Replace($oldFposCondition, $newFposCondition)) -Encoding ascii
+          New-Item -ItemType Directory -Force -Path (Join-Path $boostTarget "include") | Out-Null
+          New-Item -ItemType Junction -Path (Join-Path $boostTarget "include\boost") -Target (Join-Path $boostTarget "boost") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $boostTarget "stage\lib") | Out-Null
+
+          $zlibTarget = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8"
+          $zlibInclude = Join-Path $zlibTarget "include\zlib"
+          $zlibLib = Join-Path $zlibTarget "lib"
+          New-Item -ItemType Directory -Force -Path $zlibInclude,$zlibLib | Out-Null
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "zlib\*") $zlibInclude -Recurse -Force
+          if (Test-Path (Join-Path $env:GITHUB_WORKSPACE "zlib\zlib.lib")) {
+            Copy-Item (Join-Path $env:GITHUB_WORKSPACE "zlib\zlib.lib") $zlibLib -Force
+          }
+          "Boost and zlib layout ready under $contrib" | Tee-Object build-logs/boost-zlib.txt
+
+      - name: Restore SDL 2.0.4 headers and import library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "SDL2-devel-2.0.4-VC.zip"
+          Invoke-WebRequest -Uri "https://www.libsdl.org/release/SDL2-devel-2.0.4-VC.zip" -OutFile $archive
+          $extract = Join-Path $env:RUNNER_TEMP "sdl-2.0.4-extract"
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $header = Get-ChildItem -Path $extract -Filter "SDL_scancode.h" -Recurse -File | Select-Object -First 1
+          if (-not $header) { throw "SDL2 2.0.4 archive missing SDL_scancode.h" }
+          $sdlInclude = Join-Path $env:RUNNER_TEMP "legacy-contrib\SDL2.0.4\include"
+          New-Item -ItemType Directory -Force -Path $sdlInclude | Out-Null
+          Copy-Item (Join-Path $header.Directory.FullName "*") $sdlInclude -Recurse -Force
+          $repoLib = Join-Path $env:GITHUB_WORKSPACE "SDL2\Win\2.0.4\SDL2.lib"
+          if (-not (Test-Path $repoLib)) { throw "Missing checked-in SDL2.lib at $repoLib" }
+          $sdlLibDir = Join-Path $env:RUNNER_TEMP "legacy-contrib\SDL2\VisualC\Win32\Release"
+          New-Item -ItemType Directory -Force -Path $sdlLibDir | Out-Null
+          Copy-Item $repoLib (Join-Path $sdlLibDir "SDL2.lib") -Force
+          "SDL staged" | Tee-Object build-logs/sdl-dependency.txt
+
+      - name: Build OpenSSL 1.0.2u and zlib (Win32 Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = $env:CONTRIB_PATH
+          if ([string]::IsNullOrWhiteSpace($contrib)) { throw "CONTRIB_PATH was not set" }
+
+          $networkRoot = Join-Path $env:RUNNER_TEMP "legacy-network-deps"
+          $opensslRoot = Join-Path $networkRoot "openssl1_0-win-build"
+          $zlibRoot = Join-Path $networkRoot "zlib-win-build"
+          New-Item -ItemType Directory -Force -Path $networkRoot | Out-Null
+
+          git clone --filter=blob:none --no-checkout https://github.com/kiyolee/openssl1_0-win-build.git $opensslRoot
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL source clone failed" }
+          git -C $opensslRoot checkout --detach dcd4ba976135542b74e65e96da45ff62693abdec
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL pin checkout failed" }
+
+          git clone --filter=blob:none --no-checkout https://github.com/kiyolee/zlib-win-build.git $zlibRoot
+          if ($LASTEXITCODE -ne 0) { throw "zlib source clone failed" }
+          git -C $zlibRoot checkout --detach 92c8faa3abc5d6a7965271ba397e7decec485912
+          if ($LASTEXITCODE -ne 0) { throw "zlib pin checkout failed" }
+
+          if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            $env:Path = "$env:Path;C:\Program Files\NASM"
+          }
+          $env:PERL = "perl.exe"
+          $env:NASM = "nasm.exe"
+
+          $zlibProject = Join-Path $env:GITHUB_WORKSPACE "zlib\win\zlib.vcxproj"
+          if (-not (Test-Path -LiteralPath $zlibProject -PathType Leaf)) { throw "Repository zlib project was not found: $zlibProject" }
+          $zlibOut = Join-Path $env:RUNNER_TEMP "zlib-win32-release"
+          New-Item -ItemType Directory -Force -Path $zlibOut | Out-Null
+          $zlibOutArg = $zlibOut.TrimEnd('\') + '\'
+          & msbuild.exe $zlibProject /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$zlibOutArg"
+          if ($LASTEXITCODE -ne 0) { throw "zlib Release build failed: $LASTEXITCODE" }
+          $zlibLibrary = Get-ChildItem -Path $zlibOut -Filter "*.lib" -File -Recurse | Select-Object -First 1
+          if (-not $zlibLibrary) { throw "zlib Release build produced no .lib" }
+          $zlibTargetLib = Join-Path $contrib "windows\x86\zlib\zlib-1.2.8\lib"
+          New-Item -ItemType Directory -Force -Path $zlibTargetLib | Out-Null
+          Copy-Item $zlibLibrary.FullName (Join-Path $zlibTargetLib "zlib.lib") -Force
+
+          $opensslOut = Join-Path $opensslRoot "build-VS2022\Win32\Release"
+          New-Item -ItemType Directory -Force -Path $opensslOut | Out-Null
+          $opensslSolution = Join-Path $opensslRoot "build-VS2022\openssl1_0-lite.sln"
+          $opensslOutArg = $opensslOut.TrimEnd('\') + '\'
+          & msbuild.exe $opensslSolution "/t:libeay32-static;ssleay32-static" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$opensslOutArg" /m /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL Release build failed: $LASTEXITCODE" }
+
+          $cryptoLibrary = Get-ChildItem -Path $opensslOut -Filter "*libeay32*.lib" -File -Recurse | Select-Object -First 1
+          $sslLibrary = Get-ChildItem -Path $opensslOut -Filter "*ssleay32*.lib" -File -Recurse | Select-Object -First 1
+          $opensslHeaders = Join-Path $opensslOut "include\openssl"
+          if (-not $cryptoLibrary -or -not $sslLibrary) { throw "OpenSSL did not produce libeay32/ssleay32" }
+          if (-not (Test-Path (Join-Path $opensslHeaders "ssl.h"))) { throw "OpenSSL headers missing" }
+
+          $opensslTarget = Join-Path $contrib "openssl"
+          $opensslOut32 = Join-Path $opensslTarget "out32"
+          $opensslIncludeTarget = Join-Path $opensslTarget "include\openssl"
+          New-Item -ItemType Directory -Force -Path $opensslOut32,$opensslIncludeTarget | Out-Null
+          Copy-Item (Join-Path $opensslHeaders "*") $opensslIncludeTarget -Recurse -Force
+          Copy-Item $cryptoLibrary.FullName (Join-Path $opensslOut32 "libeay32.lib") -Force
+          Copy-Item $sslLibrary.FullName (Join-Path $opensslOut32 "ssleay32.lib") -Force
+          "OpenSSL + zlib Release staged" | Tee-Object build-logs/network-dependencies.txt
+
+      - name: Stage curl, DirectShow Base Classes, and CI headers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = $env:CONTRIB_PATH
+
+          $w3cArchive = Join-Path $env:RUNNER_TEMP "w3c-libwww-5.4.0.tgz"
+          $w3cExtract = Join-Path $env:RUNNER_TEMP "w3c-libwww-5.4.0-extract"
+          Invoke-WebRequest -Uri "https://www.w3.org/Library/Distribution/old/w3c-libwww-5.4.0.tgz" -OutFile $w3cArchive
+          if (-not (Test-Path $w3cArchive) -or (Get-Item $w3cArchive).Length -lt 500000) {
+            throw "Official W3C libwww 5.4.0 source archive is missing or incomplete"
+          }
+          New-Item -ItemType Directory -Force -Path $w3cExtract | Out-Null
+          tar -xzf $w3cArchive -C $w3cExtract
+          if ($LASTEXITCODE -ne 0) { throw "W3C libwww 5.4.0 source archive extraction failed" }
+          $w3cListSource = Get-ChildItem -Path $w3cExtract -Filter "HTList.c" -File -Recurse | Select-Object -First 1
+          if (-not $w3cListSource) { throw "W3C libwww 5.4.0 archive is missing HTList.c" }
+          $w3cRoot = $w3cListSource.Directory.Parent.Parent.FullName
+          $w3cTarget = Join-Path $contrib "w3c-libwww-5.4.0"
+          if (Test-Path $w3cTarget) { Remove-Item $w3cTarget -Recurse -Force }
+          Copy-Item $w3cRoot $w3cTarget -Recurse -Force
+
+          $w3cWindowsConfig = Join-Path $w3cTarget "Library\src\windows\config.h"
+          if (-not (Test-Path -LiteralPath $w3cWindowsConfig -PathType Leaf)) {
+            throw "W3C libwww Windows config.h was not staged"
+          }
+          $w3cConfigText = Get-Content -LiteralPath $w3cWindowsConfig -Raw
+          $w3cConfigText = $w3cConfigText -replace '(?m)^\s*#\s*define\s+HT_POSIX_REGEX\b[^\r\n]*', '/* HT_POSIX_REGEX disabled: GNU regex dependency is not staged for MSVC. */'
+          $w3cConfigText = $w3cConfigText -replace '(?m)^\s*#\s*define\s+HAVE_REGEX_H\b[^\r\n]*', '/* HAVE_REGEX_H disabled: no POSIX regex.h on MSVC. */'
+          Set-Content -LiteralPath $w3cWindowsConfig -Value $w3cConfigText -Encoding ascii
+
+          $w3cParseHeader = Join-Path $w3cTarget "Library\src\HTParse.h"
+          $w3cParseText = Get-Content -LiteralPath $w3cParseHeader -Raw
+          $w3cParseText = $w3cParseText -replace '(?m)^\s*#\s*define\s+PARSE_ANCHOR\b[^\r\n]*', '/* PARSE_ANCHOR renamed: conflicts with Windows SDK urlmon.h PARSEACTION. */'
+          Set-Content -LiteralPath $w3cParseHeader -Value $w3cParseText -Encoding ascii
+
+          $cppNetlibArchive = Join-Path $env:RUNNER_TEMP "cpp-netlib_0.11.0.orig.tar.gz"
+          $cppNetlibExtract = Join-Path $env:RUNNER_TEMP "cpp-netlib-0.11.0-extract"
+          Invoke-WebRequest -Uri "https://archive.ubuntu.com/ubuntu/pool/universe/c/cpp-netlib/cpp-netlib_0.11.0.orig.tar.gz" -OutFile $cppNetlibArchive
+          New-Item -ItemType Directory -Force -Path $cppNetlibExtract | Out-Null
+          tar -xzf $cppNetlibArchive -C $cppNetlibExtract
+          if ($LASTEXITCODE -ne 0) { throw "cpp-netlib 0.11.0 source archive extraction failed" }
+          $cppNetlibSource = Get-ChildItem -Path $cppNetlibExtract -Filter "uri.cpp" -File -Recurse | Select-Object -First 1
+          if (-not $cppNetlibSource) { throw "cpp-netlib 0.11.0 archive is missing uri.cpp" }
+          $cppNetlibRoot = $cppNetlibSource.Directory.Parent.Parent.Parent.Parent.FullName
+          $cppNetlibTarget = Join-Path $contrib "cpp-netlib-0.11.0-final"
+          if (Test-Path $cppNetlibTarget) { Remove-Item $cppNetlibTarget -Recurse -Force }
+          Copy-Item $cppNetlibRoot $cppNetlibTarget -Recurse -Force
+
+          $curlRoot = Join-Path $contrib "windows\x86\curl\curl-7.43.0"
+          $curlLibDir = Join-Path $curlRoot "lib"
+          $curlIncludeDir = Join-Path $curlRoot "include"
+          New-Item -ItemType Directory -Force -Path $curlLibDir,$curlIncludeDir | Out-Null
+          $curlArchive = Join-Path $env:RUNNER_TEMP "curl-7.43.0.zip"
+          Invoke-WebRequest -Uri "https://curl.se/download/curl-7.43.0.zip" -OutFile $curlArchive
+          $curlExpected = "8cee3cbceb2d550cd8df1ae70721a88c9d38617b94c054cd8535485fbe991768"
+          $curlActual = (Get-FileHash -Path $curlArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($curlActual -ne $curlExpected) { throw "curl 7.43.0 archive SHA256 mismatch: $curlActual" }
+          $curlExtract = Join-Path $env:RUNNER_TEMP "curl-7.43.0-extract"
+          Expand-Archive -Path $curlArchive -DestinationPath $curlExtract -Force
+          $curlHeader = Get-ChildItem -Path $curlExtract -Filter "curl.h" -Recurse -File | Select-Object -First 1
+          if (-not $curlHeader) { throw "curl 7.43.0 archive is missing curl.h" }
+          Copy-Item (Join-Path $curlHeader.Directory.Parent.FullName "*") $curlIncludeDir -Recurse -Force
+          $curlLib = Join-Path $env:GITHUB_WORKSPACE "curl\VS2010\libcurl_a.lib"
+          if (-not (Test-Path $curlLib)) { throw "Missing checked-in libcurl_a.lib" }
+          Copy-Item $curlLib (Join-Path $curlLibDir "libcurl_a.lib") -Force
+
+          foreach ($rel in @("SDK\Lib", "SDK\Include", "DSBaseClasses\Lib", "DSBaseClasses\Sources", "VMProtectWin_2.13", "VMProtectWin_2.13\lib")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $contrib $rel) | Out-Null
+          }
+
+          $dsRoot = Join-Path $env:RUNNER_TEMP "windows-classic-samples"
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/Windows-classic-samples.git $dsRoot
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Windows-classic-samples clone failed" }
+          git -C $dsRoot checkout --detach 434f6002bdf9cf9829406c3ff2b33387982d6168
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes source pin checkout failed" }
+
+          $dsSource = Join-Path $dsRoot "Samples\Win7Samples\multimedia\directshow\baseclasses"
+          $dsTarget = Join-Path $contrib "DSBaseClasses\Sources"
+          if (-not (Test-Path (Join-Path $dsSource "streams.h"))) { throw "Microsoft DirectShow streams.h was not found" }
+          Copy-Item (Join-Path $dsSource "*") $dsTarget -Recurse -Force
+
+          $dsOut = Join-Path $contrib "DSBaseClasses\Lib"
+          $dsProject = Join-Path $dsTarget "strmbase.vcxproj"
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "scripts\strmbase.vcxproj") $dsProject -Force
+          $dsOutArg = $dsOut.TrimEnd('\') + '\'
+          & msbuild.exe $dsProject /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 "/p:OutDir=$dsOutArg"
+          if ($LASTEXITCODE -ne 0) { throw "DirectShow Base Classes Release build failed: $LASTEXITCODE" }
+          $strmbase = Join-Path $dsOut "strmbase.lib"
+          if (-not (Test-Path $strmbase) -or (Get-Item $strmbase).Length -lt 1024) {
+            throw "DirectShow build did not produce a usable strmbase.lib"
+          }
+
+          $vmpInclude = Join-Path $contrib "VMProtectWin_2.13"
+          $vmpHeader = "#pragma once`n#define VMProtectBegin(x)`n#define VMProtectBeginVirtualization(x)`n#define VMProtectBeginMutation(x)`n#define VMProtectBeginUltra(x)`n#define VMProtectBeginVirtualizationLockByKey(x)`n#define VMProtectBeginUltraLockByKey(x)`n#define VMProtectEnd()`n#define VMProtectIsProtected() 0`n#define VMProtectIsDebuggerPresent(x) 0`n#define VMProtectIsVirtualMachinePresent() 0`n#define VMProtectIsValidImageCRC() 1`n#define VMProtectDecryptStringA(x) (x)`n#define VMProtectDecryptStringW(x) (x)`n#define VMProtectFreeString(x)"
+          Set-Content -Path (Join-Path $vmpInclude "VMProtectSDK.h") -Value $vmpHeader -Encoding ascii
+          "Network and DirectShow dependencies staged" | Tee-Object build-logs/network-dependencies.txt
+
+      - name: Stage D3DX9 headers and libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $contrib = $env:CONTRIB_PATH
+          $sdkInclude = Join-Path $contrib "SDK\Include"
+          $sdkLib = Join-Path $contrib "SDK\Lib"
+          New-Item -ItemType Directory -Force -Path $sdkInclude,$sdkLib | Out-Null
+
+          $nupkg = Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.nupkg"
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.DXSDK.D3DX/9.29.952.8" -OutFile $nupkg
+          $expected = "ead0906ae8a26c18a7525da7490127a2110f7c58f18293738283e30e97c6ea4b"
+          $actual = (Get-FileHash -Path $nupkg -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Microsoft.DXSDK.D3DX package SHA256 mismatch: $actual" }
+
+          $extract = Join-Path $env:RUNNER_TEMP "dxsdk-d3dx"
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Copy-Item $nupkg (Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.zip") -Force
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP "Microsoft.DXSDK.D3DX.9.29.952.8.zip") -DestinationPath $extract -Force
+
+          $includeSrc = Join-Path $extract "build\native\include"
+          $libSrc = Join-Path $extract "build\native\release\lib\x86"
+          if (-not (Test-Path (Join-Path $includeSrc "d3dx9.h"))) { throw "D3DX9 headers missing from Microsoft.DXSDK.D3DX" }
+          if (-not (Test-Path (Join-Path $libSrc "d3dx9.lib"))) { throw "d3dx9.lib missing from Microsoft.DXSDK.D3DX" }
+          Copy-Item (Join-Path $includeSrc "*") $sdkInclude -Recurse -Force
+          Copy-Item (Join-Path $libSrc "d3dx9.lib") (Join-Path $sdkLib "d3dx9.lib") -Force
+          $d3dxDll = Get-ChildItem -Path $extract -Filter "D3DX9_43.dll" -Recurse -File | Where-Object { $_.FullName -match '[\\/]x86[\\/]' } | Select-Object -First 1
+          if (-not $d3dxDll) {
+            $d3dxDll = Get-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "Rendering\ShaderCompiler\D3DX9_43.dll") -ErrorAction SilentlyContinue
+          }
+          if (-not $d3dxDll) { throw "D3DX9_43.dll was not found for the Studio runtime payload" }
+          $sdkBin = Join-Path $contrib "SDK\Bin"
+          New-Item -ItemType Directory -Force -Path $sdkBin | Out-Null
+          Copy-Item $d3dxDll.FullName (Join-Path $sdkBin "D3DX9_43.dll") -Force
+
+      - name: Build Qt 4.8.5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/windows-studio-ci/prepare_qt.ps1
+          "Qt 4.8.5 staged" | Tee-Object build-logs/qt-dependency.txt
+
+      - name: Build QTitanRibbon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $project = Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\src\shared\ribbon\qtnribbon.vcxproj"
+          & msbuild.exe $project /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:TreatWarningAsError=false
+          if ($LASTEXITCODE -ne 0) { throw "QTitanRibbon Release build failed: $LASTEXITCODE" }
+          $dll = Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\roblox_build\qtnribbon3.dll"
+          $lib = Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\roblox_build\qtnribbon3.lib"
+          if (-not (Test-Path $dll)) { throw "QTitanRibbon did not produce qtnribbon3.dll" }
+          if (-not (Test-Path $lib)) { throw "QTitanRibbon did not produce qtnribbon3.lib" }
+
+      - name: Build Windows Studio Release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+          $contrib = $env:CONTRIB_PATH
+          $opensslInclude = Join-Path $contrib "openssl\include"
+          $curlInclude = Join-Path $contrib "windows\x86\curl\curl-7.43.0\include"
+          $sdkInclude = Join-Path $contrib "SDK\Include"
+          $sdkLib = Join-Path $contrib "SDK\Lib"
+          $qtRoot = Join-Path $contrib "Qt\4.8.5\win_VS2012"
+          if (-not (Test-Path (Join-Path $opensslInclude "openssl\ssl.h"))) { throw "OpenSSL headers missing at $opensslInclude" }
+          if (-not (Test-Path (Join-Path $curlInclude "curl\curl.h"))) { throw "curl headers missing at $curlInclude" }
+          if (-not (Test-Path (Join-Path $qtRoot "include\QtCore\qobject.h"))) { throw "Qt headers missing at $qtRoot" }
+          $env:INCLUDE = "$opensslInclude;$curlInclude;$sdkInclude;$env:INCLUDE"
+          $env:LIB = "$sdkLib;$env:LIB"
+          $env:PATH = "$(Join-Path $qtRoot 'bin');$env:PATH"
+
+          $msbuildLog = Join-Path $env:RUNNER_TEMP "windows-studio-msbuild.log"
+          & msbuild.exe "Client_2012.sln" `
+            /m /nologo /verbosity:normal /t:RobloxStudio `
+            /p:Configuration=$env:BUILD_CONFIGURATION `
+            /p:Platform=$env:BUILD_PLATFORM `
+            /p:PlatformToolset=v143 `
+            /p:TreatWarningAsError=false `
+            /p:PreBuildEventUseInBuild=false `
+            /p:PostBuildEventUseInBuild=false `
+            /fl /flp:LogFile=$msbuildLog`;Verbosity=normal`;Encoding=UTF-8
+
+          Copy-Item $msbuildLog (Join-Path $env:GITHUB_WORKSPACE "build-logs/windows-studio-msbuild.log") -Force -ErrorAction SilentlyContinue
+
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "===== MSBuild errors ====="
+            if (Test-Path $msbuildLog) {
+              Select-String -Path $msbuildLog -Pattern "error |fatal error" | ForEach-Object { Write-Host $_.Line }
+              Write-Host "===== MSBuild log (last 200 lines) ====="
+              Get-Content $msbuildLog -Tail 200 | ForEach-Object { Write-Host $_ }
+            }
+            throw "Windows Studio compile/link failed with exit code $LASTEXITCODE"
+          }
+
+          $exe = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter "RobloxStudioBeta.exe" -Recurse -File | Select-Object -First 1
+          if (-not $exe) { throw "MSBuild succeeded but RobloxStudioBeta.exe was not found" }
+
+          $artifactDir = Join-Path $env:RUNNER_TEMP "windows-studio-artifacts"
+          if (Test-Path $artifactDir) { Remove-Item $artifactDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+
+          function Copy-RequiredFile([string]$source, [string]$destination) {
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+              throw "Studio runtime payload is missing $source"
+            }
+            $destinationDir = Split-Path -Parent $destination
+            if (-not [string]::IsNullOrWhiteSpace($destinationDir)) {
+              New-Item -ItemType Directory -Force -Path $destinationDir | Out-Null
+            }
+            Copy-Item -LiteralPath $source -Destination $destination -Force
+          }
+
+          Copy-RequiredFile $exe.FullName (Join-Path $artifactDir "RobloxStudioBeta.exe")
+
+          Get-ChildItem -Path (Join-Path $qtRoot "bin") -Filter "*4.dll" -File |
+            Where-Object { $_.Name -notmatch 'd4\.dll$' } |
+            ForEach-Object { Copy-RequiredFile $_.FullName (Join-Path $artifactDir $_.Name) }
+          $phononDll = @(
+            (Join-Path $qtRoot "bin\phonon4.dll"),
+            (Join-Path $qtRoot "lib\phonon4.dll")
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $phononDll) { throw "Qt 4.8.5 install is missing phonon4.dll" }
+          Copy-RequiredFile $phononDll (Join-Path $artifactDir "phonon4.dll")
+
+          $imagePluginDir = Join-Path $artifactDir "imageformats\imageformats"
+          foreach ($pluginName in @("qgif4.dll", "qjpeg4.dll")) {
+            Copy-RequiredFile (Join-Path $qtRoot "plugins\imageformats\$pluginName") (Join-Path $imagePluginDir $pluginName)
+          }
+
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "QTitanRibbon\roblox_build\qtnribbon3.dll") (Join-Path $artifactDir "qtnribbon3.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "CSG\sgCore\sgCore.dll") (Join-Path $artifactDir "sgCore.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "fmod\win32\fmod.dll") (Join-Path $artifactDir "fmod.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "SDL2\Win\2.0.4\SDL2.dll") (Join-Path $artifactDir "SDL2.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "Rendering\ShaderCompiler\d3dcompiler_47.dll") (Join-Path $artifactDir "d3dcompiler_47.dll")
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "Rendering\OpenVR\bin\win32\openvr_api.dll") (Join-Path $artifactDir "openvr_api.dll")
+          Copy-RequiredFile (Join-Path $contrib "SDK\Bin\D3DX9_43.dll") (Join-Path $artifactDir "D3DX9_43.dll")
+
+          foreach ($runtimeDll in @("vcruntime140.dll", "msvcp140.dll", "msvcp140_1.dll")) {
+            $runtimeSource = Join-Path $env:WINDIR "SysWOW64\$runtimeDll"
+            if (Test-Path -LiteralPath $runtimeSource -PathType Leaf) {
+              Copy-Item -LiteralPath $runtimeSource -Destination (Join-Path $artifactDir $runtimeDll) -Force
+            }
+          }
+          foreach ($requiredRuntime in @("vcruntime140.dll", "msvcp140.dll")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $artifactDir $requiredRuntime) -PathType Leaf)) {
+              throw "Studio runtime payload is missing $requiredRuntime"
+            }
+          }
+
+          Copy-RequiredFile (Join-Path $env:GITHUB_WORKSPACE "ClientBase\ReflectionMetadata.xml") (Join-Path $artifactDir "ReflectionMetadata.xml")
+          $copyrights = Join-Path $env:GITHUB_WORKSPACE "RobloxStudio\copyrights.txt"
+          if (Test-Path -LiteralPath $copyrights -PathType Leaf) {
+            Copy-Item -LiteralPath $copyrights -Destination (Join-Path $artifactDir "copyrights.txt") -Force
+          }
+
+          $appSettingsSource = Join-Path $env:GITHUB_WORKSPACE "RobloxStudio\AppSettings.xml"
+          if (-not (Test-Path -LiteralPath $appSettingsSource -PathType Leaf)) {
+            throw "Studio runtime payload is missing $appSettingsSource"
+          }
+          $appSettingsText = Get-Content -LiteralPath $appSettingsSource -Raw
+          $appSettingsText = $appSettingsText -replace '<ContentFolder>[^<]*</ContentFolder>', '<ContentFolder>content</ContentFolder>'
+          Set-Content -LiteralPath (Join-Path $artifactDir "AppSettings.xml") -Value $appSettingsText -Encoding utf8
+
+          $contentSource = Join-Path $env:GITHUB_WORKSPACE "content"
+          $shadersSource = Join-Path $env:GITHUB_WORKSPACE "shaders"
+          $pluginsSource = Join-Path $env:GITHUB_WORKSPACE "BuiltInPlugins"
+          foreach ($requiredDir in @($contentSource, $shadersSource, $pluginsSource)) {
+            if (-not (Test-Path -LiteralPath $requiredDir -PathType Container)) {
+              throw "Studio runtime payload is missing $requiredDir"
+            }
+          }
+          Copy-Item -LiteralPath $contentSource -Destination (Join-Path $artifactDir "content") -Recurse -Force
+          Copy-Item -LiteralPath $shadersSource -Destination (Join-Path $artifactDir "shaders") -Recurse -Force
+          Copy-Item -LiteralPath $pluginsSource -Destination (Join-Path $artifactDir "BuiltInPlugins") -Recurse -Force
+
+          foreach ($requiredPayload in @(
+              "RobloxStudioBeta.exe",
+              "QtCore4.dll",
+              "QtGui4.dll",
+              "QtNetwork4.dll",
+              "QtXml4.dll",
+              "QtWebKit4.dll",
+              "phonon4.dll",
+              "qtnribbon3.dll",
+              "sgCore.dll",
+              "fmod.dll",
+              "SDL2.dll",
+              "D3DX9_43.dll",
+              "AppSettings.xml",
+              "ReflectionMetadata.xml",
+              "imageformats\imageformats\qgif4.dll",
+              "imageformats\imageformats\qjpeg4.dll",
+              "content",
+              "shaders\shaders_d3d9.pack",
+              "BuiltInPlugins"
+            )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $artifactDir $requiredPayload))) {
+              throw "Studio runtime payload is missing $requiredPayload"
+            }
+          }
+
+          $size = (Get-Item (Join-Path $artifactDir "RobloxStudioBeta.exe")).Length
+          $payloadFiles = @(Get-ChildItem -Path $artifactDir -Recurse -File)
+          "Built: RobloxStudioBeta.exe ($size bytes) from $($exe.FullName)" | Tee-Object build-logs/output.txt
+          "Runtime payload: $($payloadFiles.Count) files" | Tee-Object -Append build-logs/output.txt
+          $payloadFiles | ForEach-Object { $_.FullName.Substring($artifactDir.Length + 1) } | Tee-Object -Append build-logs/runtime-payload.txt
+
+      - name: Upload Studio build artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studworks-windows-studio-build
+          path: |
+            ${{ runner.temp }}/windows-studio-artifacts/**
+            build-logs/**
+          if-no-files-found: warn
+          retention-days: 14

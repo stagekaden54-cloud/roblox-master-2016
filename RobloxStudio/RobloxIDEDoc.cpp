@@ -3210,7 +3210,7 @@ void RobloxIDEDoc::onIdeReset()
 
 bool RobloxIDEDoc::isIdeResetEnabled()
 {
-	return m_PlayGame.m_Game;
+	return m_PlayGame.m_Game.get() != NULL;
 }
 
 bool RobloxIDEDoc::isCloudEditSession()
