@@ -72,6 +72,9 @@
     <ClCompile Include="stdafx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\ClientShared\MSVC\iob_func.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ThumbnailGenerator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

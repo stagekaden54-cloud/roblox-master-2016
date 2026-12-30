@@ -1,0 +1,70 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RCCService", "RCCService.vcxproj", "{6DD8FDCA-DB72-4886-AF4A-4A85611EDF37}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "App", "..\App\App.vcxproj", "{63DB8347-940B-4A05-8975-6A6545C315DC}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Network", "..\Network\Network.vcxproj", "{9B9EB5C6-15D1-4765-BCC7-8A42F2C9F6CC}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Base", "..\Base\Base.vcxproj", "{3025C00A-7746-469B-A279-96127C72ABEE}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Log", "..\Log\Log.vcxproj", "{9980F6C3-B64D-4775-8793-BB6DDE31CE82}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "boost.static", "..\boostlibs\boost.static.vcxproj", "{5423BFB6-D3EB-4B00-A82B-38001EB8745F}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "App.BulletPhysics", "..\App.BulletPhysics\App.BulletPhysics.vcxproj", "{C9285114-DCC1-4E90-AA76-F590CEFB94C2}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CSG", "..\CSG\CSG.vcxproj", "{9B6C66F7-6887-44D3-AC5E-3C2BD94661FC}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AppDraw", "..\Rendering\AppDraw\AppDraw.vcxproj", "{43AFCF25-5133-4978-8B2C-D02EE0EEE199}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "graphics3D", "..\Rendering\g3d\graphics3D.vcxproj", "{05C08695-1ECA-489C-815D-D74D65F353F0}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GfxBase", "..\Rendering\GfxBase\GfxBase.vcxproj", "{857DE167-1ED8-4E4D-955A-5CC5CC3944C1}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GfxCore", "..\Rendering\GfxCore\GfxCore.vcxproj", "{3A10C3EC-1B27-427E-B955-87EE6B176130}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GfxRender", "..\Rendering\GfxRender\GfxRender.vcxproj", "{9B7CCE5D-2877-4321-8910-3C8E3936F62F}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RbxG3D", "..\Rendering\RbxG3D\RbxG3D.vcxproj", "{7D55BDAB-C90B-4B36-9B2C-AF8EF3E9129F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Release|Win32 = Release|Win32
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6DD8FDCA-DB72-4886-AF4A-4A85611EDF37}.Release|Win32.ActiveCfg = Release|Win32
+		{6DD8FDCA-DB72-4886-AF4A-4A85611EDF37}.Release|Win32.Build.0 = Release|Win32
+		{63DB8347-940B-4A05-8975-6A6545C315DC}.Release|Win32.ActiveCfg = ReleaseRcc|Win32
+		{63DB8347-940B-4A05-8975-6A6545C315DC}.Release|Win32.Build.0 = ReleaseRcc|Win32
+		{9B9EB5C6-15D1-4765-BCC7-8A42F2C9F6CC}.Release|Win32.ActiveCfg = ReleaseRcc|Win32
+		{9B9EB5C6-15D1-4765-BCC7-8A42F2C9F6CC}.Release|Win32.Build.0 = ReleaseRcc|Win32
+		{3025C00A-7746-469B-A279-96127C72ABEE}.Release|Win32.ActiveCfg = Release|Win32
+		{3025C00A-7746-469B-A279-96127C72ABEE}.Release|Win32.Build.0 = Release|Win32
+		{9980F6C3-B64D-4775-8793-BB6DDE31CE82}.Release|Win32.ActiveCfg = Release|Win32
+		{9980F6C3-B64D-4775-8793-BB6DDE31CE82}.Release|Win32.Build.0 = Release|Win32
+		{5423BFB6-D3EB-4B00-A82B-38001EB8745F}.Release|Win32.ActiveCfg = Release|Win32
+		{5423BFB6-D3EB-4B00-A82B-38001EB8745F}.Release|Win32.Build.0 = Release|Win32
+		{C9285114-DCC1-4E90-AA76-F590CEFB94C2}.Release|Win32.ActiveCfg = Release|Win32
+		{C9285114-DCC1-4E90-AA76-F590CEFB94C2}.Release|Win32.Build.0 = Release|Win32
+		{9B6C66F7-6887-44D3-AC5E-3C2BD94661FC}.Release|Win32.ActiveCfg = Release|Win32
+		{9B6C66F7-6887-44D3-AC5E-3C2BD94661FC}.Release|Win32.Build.0 = Release|Win32
+		{43AFCF25-5133-4978-8B2C-D02EE0EEE199}.Release|Win32.ActiveCfg = Release|Win32
+		{43AFCF25-5133-4978-8B2C-D02EE0EEE199}.Release|Win32.Build.0 = Release|Win32
+		{05C08695-1ECA-489C-815D-D74D65F353F0}.Release|Win32.ActiveCfg = Release|Win32
+		{05C08695-1ECA-489C-815D-D74D65F353F0}.Release|Win32.Build.0 = Release|Win32
+		{857DE167-1ED8-4E4D-955A-5CC5CC3944C1}.Release|Win32.ActiveCfg = Release|Win32
+		{857DE167-1ED8-4E4D-955A-5CC5CC3944C1}.Release|Win32.Build.0 = Release|Win32
+		{3A10C3EC-1B27-427E-B955-87EE6B176130}.Release|Win32.ActiveCfg = Release|Win32
+		{3A10C3EC-1B27-427E-B955-87EE6B176130}.Release|Win32.Build.0 = Release|Win32
+		{9B7CCE5D-2877-4321-8910-3C8E3936F62F}.Release|Win32.ActiveCfg = Release|Win32
+		{9B7CCE5D-2877-4321-8910-3C8E3936F62F}.Release|Win32.Build.0 = Release|Win32
+		{7D55BDAB-C90B-4B36-9B2C-AF8EF3E9129F}.Release|Win32.ActiveCfg = Release|Win32
+		{7D55BDAB-C90B-4B36-9B2C-AF8EF3E9129F}.Release|Win32.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
