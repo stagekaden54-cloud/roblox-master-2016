@@ -96,7 +96,8 @@ static DeviceCapsGL createDeviceCaps(ContextGL* context, const std::set<std::str
 		GLint samples = 1;
 		glGetIntegerv(GL_MAX_SAMPLES, &samples);
 
-		caps.maxSamples = samples;
+		// Mesa can report GL_MAX_SAMPLES as 0. A sample count of 1 means no MSAA.
+		caps.maxSamples = samples > 1 ? static_cast<unsigned int>(samples) : 1;
 	}
 	else
 	{
@@ -169,7 +170,8 @@ static DeviceCapsGL createDeviceCapsOld(ContextGL* context)
         GLint samples = 0;
 		glGetIntegerv(GL_MAX_SAMPLES, &samples);
 
-		caps.maxSamples = samples;
+		// Mesa can report GL_MAX_SAMPLES as 0. A sample count of 1 means no MSAA.
+		caps.maxSamples = samples > 1 ? static_cast<unsigned int>(samples) : 1;
 	}
 	else
 	{
@@ -260,7 +262,8 @@ static DeviceCapsGL createDeviceCaps(ContextGL* context, const std::set<std::str
 		glGetIntegerv(GL_MAX_SAMPLES, &samples);
 
         caps.maxDrawBuffers = drawBuffers;
-		caps.maxSamples = samples;
+		// Mesa can report GL_MAX_SAMPLES as 0. A sample count of 1 means no MSAA.
+		caps.maxSamples = samples > 1 ? static_cast<unsigned int>(samples) : 1;
 	}
 	else
 	{

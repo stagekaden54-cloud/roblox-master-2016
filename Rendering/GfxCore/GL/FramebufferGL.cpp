@@ -24,7 +24,10 @@ RenderbufferGL::RenderbufferGL(Device* device, Texture::Format format, unsigned 
     , bufferId(0)
 {
 	RBXASSERT(samples);
-	if (samples > device->getCaps().maxSamples)
+	unsigned int maxSamples = device->getCaps().maxSamples;
+	if (maxSamples < 1)
+		maxSamples = 1;
+	if (samples > maxSamples)
 		throw RBX::runtime_error("Unsupported renderbuffer: too many samples (%d)", samples);
 
 	glGenRenderbuffers(1, &bufferId);
