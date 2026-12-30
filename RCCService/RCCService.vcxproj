@@ -248,6 +248,9 @@ echo placeholder &gt; "$(ProjectDir)$(OutDir)boost.pdb"
   <ItemGroup>
     <ClCompile Include="..\App\script\LuaVMServer.cpp" />
     <ClCompile Include="..\ClientShared\DataModelSerialize.cpp" />
+    <ClCompile Include="..\ClientShared\MSVC\iob_func.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="DummyWindow.cpp" />
     <ClCompile Include="..\Win\DumpErrorUploader.cpp" />
     <ClCompile Include="..\Win\ErrorUploader.cpp" />
