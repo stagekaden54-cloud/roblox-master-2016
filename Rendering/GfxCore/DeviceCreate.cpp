@@ -26,6 +26,9 @@ Device* Device::create(API api, void* windowHandle)
 	if (api == API_OpenGL)
         return new DeviceGL(windowHandle);
 #endif
+#else
+	if (api == API_OpenGL)
+        return new DeviceGL(windowHandle);
 #endif
 	throw RBX::runtime_error("Unsupported API: %d", api);
 }

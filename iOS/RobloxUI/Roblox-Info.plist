@@ -115,11 +115,11 @@
 	<key>RbxAllowHttpLogin</key>
 	<true/>
 	<key>RbxApiBaseUrl</key>
-	<string>http://api.freblx.com</string>
+	<string>http://api.roblox.freblx.com</string>
 	<key>RbxBaseMobileUrl</key>
-	<string>http://m.freblx.com</string>
+	<string>http://m.roblox.freblx.com</string>
 	<key>RbxBaseUrl</key>
-	<string>http://www.freblx.com</string>
+	<string>http://www.roblox.freblx.com</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>SourceSansPro-Light.ttf</string>
